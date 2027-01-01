@@ -1,4 +1,7 @@
-name: WorldGuard
+name: ShyamGuard
+description: Ultimate fork of WorldGuard
+# Plugins that depend on WorldGuard keep working, as the API is the same
+provides: [WorldGuard]
 main: com.sk89q.worldguard.bukkit.WorldGuardPlugin
 version: "${internalVersion}"
 depend: [WorldEdit]

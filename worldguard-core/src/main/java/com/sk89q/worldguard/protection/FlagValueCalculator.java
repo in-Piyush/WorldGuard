@@ -20,8 +20,6 @@
 package com.sk89q.worldguard.protection;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Iterables;
-import com.google.common.collect.Sets;
 import com.sk89q.worldguard.domains.Association;
 import com.sk89q.worldguard.protection.association.RegionAssociable;
 import com.sk89q.worldguard.protection.flags.Flags;
@@ -60,7 +58,7 @@ public class FlagValueCalculator {
 
     @Nullable
     private final ProtectedRegion globalRegion;
-    private final Iterable<ProtectedRegion> applicable;
+    private final List<ProtectedRegion> applicable;
 
     /**
      * Create a new instance.
@@ -73,8 +71,11 @@ public class FlagValueCalculator {
 
         this.globalRegion = globalRegion;
 
-        applicable = globalRegion == null ? regions
-                : Iterables.concat(regions, Collections.singletonList(globalRegion));
+        applicable = new ArrayList<>(regions.size() + 1);
+        applicable.addAll(regions);
+        if (globalRegion != null) {
+            applicable.add(globalRegion);
+        }
     }
 
     /**
@@ -111,7 +112,7 @@ public class FlagValueCalculator {
         int minimumPriority = Integer.MIN_VALUE;
         Result result = Result.NO_REGIONS;
 
-        Set<ProtectedRegion> ignoredRegions = Sets.newHashSet();
+        Set<ProtectedRegion> ignoredRegions = Collections.emptySet();
 
         for (ProtectedRegion region : getApplicable()) {
             int priority = getPriority(region);
@@ -139,7 +140,7 @@ public class FlagValueCalculator {
 
             if (member) {
                 result = Result.SUCCESS;
-                addParents(ignoredRegions, region);
+                ignoredRegions = addParents(ignoredRegions, region);
             } else {
                 return Result.FAIL;
             }
@@ -252,10 +253,11 @@ public class FlagValueCalculator {
         checkNotNull(flag);
         checkNotNull(key);
 
-        Map<ProtectedRegion, V> consideredValues = new HashMap<>();
-        Map<ProtectedRegion, V> fallbackValues = new HashMap<>();
+        // Most queries touch no or one region and no parents, so nothing is allocated until it's needed
+        Map<ProtectedRegion, V> consideredValues = Collections.emptyMap();
+        Map<ProtectedRegion, V> fallbackValues = Collections.emptyMap();
         int minimumPriority = Integer.MIN_VALUE;
-        Set<ProtectedRegion> ignoredParents = new HashSet<>();
+        Set<ProtectedRegion> ignoredParents = Collections.emptySet();
 
         for(ProtectedRegion region : getApplicable()) {
             int priority = getPriority(region);
@@ -272,16 +274,16 @@ public class FlagValueCalculator {
 
             if (effectiveValue != null) {
                 minimumPriority = priority;
-                consideredValues.put(region, effectiveValue);
+                consideredValues = put(consideredValues, region, effectiveValue);
             } else if (fallback != null) {
                 effectiveValue = getEffectiveFlag(region, fallback, subject);
                 if (effectiveValue != null) {
                     minimumPriority = priority;
-                    fallbackValues.put(region, effectiveValue);
+                    fallbackValues = put(fallbackValues, region, effectiveValue);
                 }
             }
 
-            addParents(ignoredParents, region);
+            ignoredParents = addParents(ignoredParents, region);
         }
 
 
@@ -303,12 +305,9 @@ public class FlagValueCalculator {
 
     @Nullable
     public static <V, K> V getEffectiveMapValueOf(ProtectedRegion region, MapFlag<K, V> mapFlag, K key, RegionAssociable subject) {
-        List<ProtectedRegion> seen = new ArrayList<>();
         ProtectedRegion current = region;
 
         while (current != null) {
-            seen.add(current);
-
             Map<K, V> mapValue = current.getFlag(mapFlag);
 
             if (mapValue != null && mapValue.containsKey(key)) {
@@ -324,7 +323,7 @@ public class FlagValueCalculator {
                         use = false;
                     } else if (subject == null) {
                         use = group.contains(Association.NON_MEMBER);
-                    } else if (!group.contains(subject.getAssociation(seen))) {
+                    } else if (!group.contains(subject.getAssociation(getLineage(region, current)))) {
                         use = false;
                     }
                 }
@@ -394,8 +393,9 @@ public class FlagValueCalculator {
 
         int minimumPriority = Integer.MIN_VALUE;
 
-        Map<ProtectedRegion, V> consideredValues = new HashMap<>();
-        Set<ProtectedRegion> ignoredParents = new HashSet<>();
+        // Most queries touch no or one region and no parents, so nothing is allocated until it's needed
+        Map<ProtectedRegion, V> consideredValues = Collections.emptyMap();
+        Set<ProtectedRegion> ignoredParents = Collections.emptySet();
 
         for (ProtectedRegion region : getApplicable()) {
             int priority = getPriority(region);
@@ -416,11 +416,11 @@ public class FlagValueCalculator {
                 if (acceptOne) {
                     return Arrays.asList(value);
                 } else {
-                    consideredValues.put(region, value);
+                    consideredValues = put(consideredValues, region, value);
                 }
             }
 
-            addParents(ignoredParents, region);
+            ignoredParents = addParents(ignoredParents, region);
 
             // The BUILD flag is implicitly set on every region where
             // PASSTHROUGH is not set to ALLOW
@@ -504,11 +504,7 @@ public class FlagValueCalculator {
 
         ProtectedRegion current = region;
 
-        List<ProtectedRegion> seen = new ArrayList<>();
-
         while (current != null) {
-            seen.add(current);
-
             V value = current.getFlag(flag);
 
             if (value != null) {
@@ -524,7 +520,7 @@ public class FlagValueCalculator {
                         use = false;
                     } else if (subject == null) {
                         use = group.contains(Association.NON_MEMBER);
-                    } else if (!group.contains(subject.getAssociation(seen))) {
+                    } else if (!group.contains(subject.getAssociation(getLineage(region, current)))) {
                         use = false;
                     }
                 }
@@ -541,18 +537,67 @@ public class FlagValueCalculator {
     }
 
     /**
+     * Get a region and its parents, up to and including the given one.
+     *
+     * @param region The region to start from
+     * @param last The region itself or one of its parents
+     * @return The regions, starting with the given one
+     */
+    private static List<ProtectedRegion> getLineage(ProtectedRegion region, ProtectedRegion last) {
+        if (region == last) {
+            return Collections.singletonList(region);
+        }
+
+        List<ProtectedRegion> lineage = new ArrayList<>();
+        ProtectedRegion current = region;
+        while (current != null) {
+            lineage.add(current);
+            if (current == last) {
+                break;
+            }
+            current = current.getParent();
+        }
+        return lineage;
+    }
+
+    /**
      * Clear a region's parents for getFlag().
      *
-     * @param ignored The regions to ignore
+     * @param ignored The regions to ignore, either empty or returned by this method
      * @param region The region to start from
+     * @return The regions to ignore, including the parents
      */
-    private void addParents(Set<ProtectedRegion> ignored, ProtectedRegion region) {
+    private static Set<ProtectedRegion> addParents(Set<ProtectedRegion> ignored, ProtectedRegion region) {
         ProtectedRegion parent = region.getParent();
+
+        if (parent != null && ignored.isEmpty()) {
+            ignored = new HashSet<>();
+        }
 
         while (parent != null) {
             ignored.add(parent);
             parent = parent.getParent();
         }
+
+        return ignored;
+    }
+
+    /**
+     * Put a value in a map that is either empty or was returned by this method.
+     */
+    private static <V> Map<ProtectedRegion, V> put(Map<ProtectedRegion, V> values, ProtectedRegion region, V value) {
+        if (values.isEmpty()) {
+            return Collections.singletonMap(region, value);
+        }
+
+        Map<ProtectedRegion, V> result = values;
+        if (!(values instanceof HashMap)) {
+            // putAll() would pick another capacity, and with it another order than adding them one by one
+            result = new HashMap<>();
+            values.forEach(result::put);
+        }
+        result.put(region, value);
+        return result;
     }
 
     /**

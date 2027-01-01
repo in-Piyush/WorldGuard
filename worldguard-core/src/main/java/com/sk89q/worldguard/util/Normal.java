@@ -77,7 +77,20 @@ public final class Normal {
      * @return the normalized string
      */
     public static String normalize(String name) {
-        return Normalizer.normalize(name.toLowerCase(), Form.NFC);
+        return isNormal(name) ? name : Normalizer.normalize(name.toLowerCase(), Form.NFC);
+    }
+
+    /**
+     * Check for names that are the same once normalized, which most are.
+     */
+    private static boolean isNormal(String name) {
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c >= 0x80 || c >= 'A' && c <= 'Z') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

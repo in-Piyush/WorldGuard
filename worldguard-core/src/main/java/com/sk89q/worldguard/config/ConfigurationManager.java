@@ -44,7 +44,7 @@ public abstract class ConfigurationManager {
     protected static final Logger log = Logger.getLogger(ConfigurationManager.class.getCanonicalName());
 
     static final String CONFIG_HEADER = "#\r\n" +
-            "# WorldGuard's main configuration file\r\n" +
+            "# ShyamGuard's main configuration file\r\n" +
             "#\r\n" +
             "# This is the global configuration file. Anything placed into here will\r\n" +
             "# be applied to all worlds. However, each world has its own configuration\r\n" +
@@ -59,14 +59,14 @@ public abstract class ConfigurationManager {
             "#   in categories (like \"enforce-single-session\" is in the \"protection\"\r\n" +
             "#   category.\r\n" +
             "# - If you want to check the format of this file before putting it\r\n" +
-            "#   into WorldGuard, paste it into http://yaml-online-parser.appspot.com/\r\n" +
+            "#   into ShyamGuard, paste it into http://yaml-online-parser.appspot.com/\r\n" +
             "#   and see if it gives \"ERROR:\".\r\n" +
             "# - Lines starting with # are comments and so they are ignored.\r\n" +
             "#\r\n";
 
     public boolean useRegionsCreatureSpawnEvent;
     public boolean useRegionsPreCreatureSpawnEvent;
-    public boolean activityHaltToggle = false;
+    public volatile boolean activityHaltToggle = false;
     public boolean useGodPermission;
     public boolean useGodGroup;
     public boolean useAmphibiousGroup;

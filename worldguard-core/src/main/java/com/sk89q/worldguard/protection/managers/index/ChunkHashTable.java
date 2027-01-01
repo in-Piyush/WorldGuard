@@ -22,16 +22,18 @@ package com.sk89q.worldguard.protection.managers.index;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.sk89q.worldedit.math.BlockVector2;
 import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldguard.protection.ApplicableRegionSet;
+import com.sk89q.worldguard.protection.RegionResultSet;
 import com.sk89q.worldguard.protection.managers.RegionDifference;
 import com.sk89q.worldguard.protection.managers.RemovalStrategy;
 import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import com.sk89q.worldguard.protection.util.RegionCollectionConsumer;
-import com.sk89q.worldguard.util.collect.LongHashTable;
 import com.sk89q.worldguard.util.concurrent.EvenMoreExecutors;
 
 import java.util.ArrayList;
@@ -40,6 +42,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -52,13 +56,18 @@ import javax.annotation.Nullable;
  */
 public class ChunkHashTable implements ConcurrentRegionIndex {
 
+    /**
+     * Chunks with more regions than this are left to the query cache, which
+     * doesn't have to check every region again.
+     */
+    private static final int MAX_SHARED_REGIONS = 16;
+
     private final String name;
     private ListeningExecutorService executor = createExecutor();
-    private LongHashTable<ChunkState> states = new LongHashTable<>();
+    // Only changed while holding the lock, but read without it
+    private volatile ConcurrentMap<Long, ChunkState> states = new ConcurrentHashMap<>();
     private final RegionIndex index;
     private final Object lock = new Object();
-    @Nullable
-    private ChunkState lastState;
 
     /**
      * Create a new instance.
@@ -79,7 +88,7 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
      */
     private ListeningExecutorService createExecutor() {
         return MoreExecutors.listeningDecorator(EvenMoreExecutors.newBoundedCachedThreadPool(0, 4, Integer.MAX_VALUE,
-                "WorldGuard Region Chunk Table - " + name));
+                "ShyamGuard Region Chunk Table - " + name));
     }
 
     /**
@@ -91,16 +100,25 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
      */
     @Nullable
     private ChunkState get(BlockVector2 position, boolean create) {
-        ChunkState state;
-        synchronized (lock) {
-            state = states.get(position.x(), position.z());
-            if (state == null && create) {
-                state = new ChunkState(position);
-                states.put(position.x(), position.z(), state);
-                executor.submit(new EnumerateRegions(position));
+        long key = toKey(position.x(), position.z());
+        ChunkState state = states.get(key);
+        if (state == null && create) {
+            synchronized (lock) {
+                state = states.get(key);
+                if (state == null) {
+                    state = new ChunkState(position);
+                    states.put(key, state);
+                    executor.submit(new EnumerateRegions(position));
+                }
             }
         }
         return state;
+    }
+
+    private static long toKey(int x, int z) {
+        // Long.hashCode() XORs both halves, so neighboring chunks would all collide if they weren't mixed.
+        // Multiplying by an odd number keeps the keys unique.
+        return ((long) x << 32 | z & 0xFFFFFFFFL) * 0x9E3779B97F4A7C15L;
     }
 
     /**
@@ -120,24 +138,22 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
     private void rebuild() {
         synchronized (lock) {
             ListeningExecutorService previousExecutor = executor;
-            LongHashTable<ChunkState> previousStates = states;
+            ConcurrentMap<Long, ChunkState> newStates = new ConcurrentHashMap<>();
 
             previousExecutor.shutdownNow();
-            states = new LongHashTable<>();
             executor = createExecutor();
 
             List<BlockVector2> positions = new ArrayList<>();
-            for (ChunkState state : previousStates.values()) {
+            for (ChunkState state : states.values()) {
                 BlockVector2 position = state.getPosition();
                 positions.add(position);
-                states.put(position.x(), position.z(), new ChunkState(position));
+                newStates.put(toKey(position.x(), position.z()), new ChunkState(position));
             }
+            states = newStates;
 
             if (!positions.isEmpty()) {
                 executor.submit(new EnumerateRegions(positions));
             }
-
-            lastState = null;
         }
     }
 
@@ -179,11 +195,7 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
     public void forget(BlockVector2 chunkPosition) {
         checkNotNull(chunkPosition);
         synchronized (lock) {
-            states.remove(chunkPosition.x(), chunkPosition.z());
-            ChunkState state = lastState;
-            if (state != null && state.getPosition().x() == chunkPosition.x() && state.getPosition().z() == chunkPosition.z()) {
-                lastState = null;
-            }
+            states.remove(toKey(chunkPosition.x(), chunkPosition.z()));
         }
     }
 
@@ -191,9 +203,8 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
     public void forgetAll() {
         synchronized (lock) {
             executor.shutdownNow();
-            states = new LongHashTable<>();
+            states = new ConcurrentHashMap<>();
             executor = createExecutor();
-            lastState = null;
         }
     }
 
@@ -237,16 +248,11 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
         checkNotNull(position);
         checkNotNull(consumer);
 
-        ChunkState state = lastState;
-        int chunkX = position.x() >> 4;
-        int chunkZ = position.z() >> 4;
+        ChunkState state = states.get(toKey(position.x() >> 4, position.z() >> 4));
+        ChunkRegions regions = state != null ? state.getRegions() : null;
 
-        if (state == null || state.getPosition().x() != chunkX || state.getPosition().z() != chunkZ) {
-            state = get(BlockVector2.at(chunkX, chunkZ), false);
-        }
-
-        if (state != null && state.isLoaded()) {
-            for (ProtectedRegion region : state.getRegions()) {
+        if (regions != null) {
+            for (ProtectedRegion region : regions.regions) {
                 if (region.contains(position)) {
                     consumer.test(region);
                 }
@@ -254,6 +260,14 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
         } else {
             index.applyContaining(position, consumer);
         }
+    }
+
+    @Nullable
+    @Override
+    public ApplicableRegionSet getSharedResult(BlockVector3 position) {
+        ChunkState state = states.get(toKey(position.x() >> 4, position.z() >> 4));
+        ChunkRegions regions = state != null ? state.getRegions() : null;
+        return regions != null ? regions.getSharedResult(position) : null;
     }
 
     @Override
@@ -321,7 +335,7 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
                     index.applyIntersecting(chunkRegion, new RegionCollectionConsumer(regions, false));
                     Collections.sort(regions);
 
-                    state.setRegions(Collections.unmodifiableList(regions));
+                    state.setRegions(new ChunkRegions(regions, index.get(ProtectedRegion.GLOBAL_REGION)));
 
                     if (Thread.currentThread().isInterrupted()) {
                         return;
@@ -336,8 +350,8 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
      */
     private class ChunkState {
         private final BlockVector2 position;
-        private boolean loaded = false;
-        private List<ProtectedRegion> regions = Collections.emptyList();
+        @Nullable
+        private volatile ChunkRegions regions;
 
         private ChunkState(BlockVector2 position) {
             this.position = position;
@@ -347,17 +361,56 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
             return position;
         }
 
-        public List<ProtectedRegion> getRegions() {
+        @Nullable
+        public ChunkRegions getRegions() {
             return regions;
         }
 
-        public void setRegions(List<ProtectedRegion> regions) {
+        public void setRegions(ChunkRegions regions) {
             this.regions = regions;
-            this.loaded = true;
+        }
+    }
+
+    /**
+     * The regions in a chunk. Any change to the index replaces this object.
+     */
+    private static class ChunkRegions {
+        private final ProtectedRegion[] regions;
+        @Nullable
+        private final ProtectedRegion globalRegion;
+        // Results with only the region at the same index, and the empty result at the end. They are
+        // immutable, so it doesn't matter if several threads create the same one.
+        private final RegionResultSet[] results;
+
+        private ChunkRegions(List<ProtectedRegion> regions, @Nullable ProtectedRegion globalRegion) {
+            this.regions = regions.toArray(new ProtectedRegion[0]);
+            this.globalRegion = globalRegion;
+            this.results = new RegionResultSet[this.regions.length + 1];
         }
 
-        public boolean isLoaded() {
-            return loaded;
+        @Nullable
+        private RegionResultSet getSharedResult(BlockVector3 position) {
+            int length = regions.length;
+            if (length > MAX_SHARED_REGIONS) {
+                return null;
+            }
+
+            int found = length;
+            for (int i = 0; i < length; i++) {
+                if (regions[i].contains(position)) {
+                    if (found != length || regions[i].getParent() != null) {
+                        return null;
+                    }
+                    found = i;
+                }
+            }
+
+            RegionResultSet result = results[found];
+            if (result == null) {
+                List<ProtectedRegion> applicable = found == length ? ImmutableList.of() : ImmutableList.of(regions[found]);
+                results[found] = result = new RegionResultSet(applicable, globalRegion, true);
+            }
+            return result;
         }
     }
 

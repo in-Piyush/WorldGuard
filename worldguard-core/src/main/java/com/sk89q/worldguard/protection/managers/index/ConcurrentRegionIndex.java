@@ -19,7 +19,12 @@
 
 package com.sk89q.worldguard.protection.managers.index;
 
+import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldguard.protection.ApplicableRegionSet;
+
 import java.util.concurrent.ConcurrentMap;
+
+import javax.annotation.Nullable;
 
 /**
  * An implementation of a region index that supports concurrent access.
@@ -29,4 +34,18 @@ import java.util.concurrent.ConcurrentMap;
  * for brief periods of time.</p>
  */
 public interface ConcurrentRegionIndex extends RegionIndex {
+
+    /**
+     * Get a prepared result for a position that is in no region, or in exactly
+     * one region without a parent. Such a result is the same for all positions
+     * and query options, so it can be shared.
+     *
+     * @param position the position
+     * @return the result, or null if the regions have to be queried
+     */
+    @Nullable
+    default ApplicableRegionSet getSharedResult(BlockVector3 position) {
+        return null;
+    }
+
 }

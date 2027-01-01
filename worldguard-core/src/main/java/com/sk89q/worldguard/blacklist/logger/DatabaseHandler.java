@@ -43,6 +43,7 @@ public class DatabaseHandler implements LoggerHandler {
     private Connection conn;
     
     private final Logger logger;
+    private final LogQueue queue;
 
     /**
      * Construct the object.
@@ -61,6 +62,7 @@ public class DatabaseHandler implements LoggerHandler {
         this.table = table;
         this.worldName = worldName;
         this.logger = logger;
+        this.queue = new LogQueue("ShyamGuard Blacklist Database Log - " + worldName, logger);
     }
 
     /**
@@ -86,20 +88,24 @@ public class DatabaseHandler implements LoggerHandler {
      * @param comment The comment associated with the event
      */
     private void logEvent(EventType eventType, @Nullable LocalPlayer player, BlockVector3 pos, String item, String comment) {
-        try {
-            Connection conn = getConnection();
-            PreparedStatement stmt = conn.prepareStatement(
-                    "INSERT INTO " + table
-                      + "(event, world, player, x, y, z, item, time, comment) VALUES "
-                      + "(?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        String playerName = player != null ? player.getName() : "";
+        int time = (int) (System.currentTimeMillis() / 1000);
+        queue.add(() -> write(eventType, playerName, pos, item, time, comment));
+    }
+
+    private void write(EventType eventType, String playerName, BlockVector3 pos, String item, int time, String comment) {
+        try (PreparedStatement stmt = getConnection().prepareStatement(
+                "INSERT INTO " + table
+                  + "(event, world, player, x, y, z, item, time, comment) VALUES "
+                  + "(?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             stmt.setString(1, eventType.name());
             stmt.setString(2, worldName);
-            stmt.setString(3, player != null ? player.getName() : "");
+            stmt.setString(3, playerName);
             stmt.setInt(4, pos.x());
             stmt.setInt(5, pos.y());
             stmt.setInt(6, pos.z());
             stmt.setString(7, item);
-            stmt.setInt(8, (int)(System.currentTimeMillis() / 1000));
+            stmt.setInt(8, time);
             stmt.setString(9, comment);
             stmt.executeUpdate();
         } catch (SQLException e) {
@@ -114,13 +120,15 @@ public class DatabaseHandler implements LoggerHandler {
 
     @Override
     public void close() {
-        try {
-            if (conn != null && !conn.isClosed()) {
-                conn.close();
-            }
-        } catch (SQLException ignore) {
+        queue.close(() -> {
+            try {
+                if (conn != null && !conn.isClosed()) {
+                    conn.close();
+                }
+            } catch (SQLException ignore) {
 
-        }
+            }
+        });
     }
 
 }

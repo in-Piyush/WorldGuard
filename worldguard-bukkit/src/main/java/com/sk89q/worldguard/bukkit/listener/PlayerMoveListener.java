@@ -23,11 +23,12 @@ import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldguard.LocalPlayer;
 import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
+import com.sk89q.worldguard.bukkit.util.Locations;
 import com.sk89q.worldguard.bukkit.util.PaperInterop;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import com.sk89q.worldguard.session.MoveType;
 import com.sk89q.worldguard.session.Session;
 import io.papermc.lib.PaperLib;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Entity;
@@ -43,12 +44,21 @@ import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.util.Vector;
 
-import java.util.function.Consumer;
+import javax.annotation.Nullable;
 
 public class PlayerMoveListener extends AbstractListener {
 
+    /** Only present on Folia. */
+    @Nullable
+    private final FoliaTeleportListener foliaTeleportListener;
+
     public PlayerMoveListener(WorldGuardPlugin plugin) {
+        this(plugin, null);
+    }
+
+    public PlayerMoveListener(WorldGuardPlugin plugin, @Nullable FoliaTeleportListener foliaTeleportListener) {
         super(plugin);
+        this.foliaTeleportListener = foliaTeleportListener;
     }
 
     @Override
@@ -73,14 +83,13 @@ public class PlayerMoveListener extends AbstractListener {
         if (entity instanceof Player) {
             LocalPlayer player = getPlugin().wrapPlayer((Player) entity);
             Session session = WorldGuard.getInstance().getPlatform().getSessionManager().get(player);
-            if (null != session.testMoveTo(player, BukkitAdapter.adapt(event.getVehicle().getLocation()), MoveType.EMBARK, true)) {
+            if (null != session.testMoveTo(player, Locations.adapt(event.getVehicle().getLocation()), MoveType.EMBARK, true)) {
                 event.setCancelled(true);
             }
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public void onPlayerMove(PlayerMoveEvent event) {
         Location from = event.getFrom();
         Location to = event.getTo();
@@ -102,7 +111,7 @@ public class PlayerMoveListener extends AbstractListener {
         } else if (event.getPlayer().getVehicle() != null && event.getPlayer().getVehicle() instanceof AbstractHorse) {
             moveType = MoveType.RIDE;
         }
-        com.sk89q.worldedit.util.Location weLocation = session.testMoveTo(localPlayer, BukkitAdapter.adapt(to), moveType);
+        com.sk89q.worldedit.util.Location weLocation = session.testMoveTo(localPlayer, Locations.adapt(to), moveType);
 
         if (weLocation != null) {
             final Location override = BukkitAdapter.adapt(weLocation);
@@ -137,17 +146,7 @@ public class PlayerMoveListener extends AbstractListener {
 
 
                 Location delayedDismountLocation = override.clone().add(0, 1, 0);
-                Runnable task = () -> teleport(player, delayedDismountLocation);
-                if (getPlugin().isFolia()) {
-                    player.getScheduler().runDelayed(getPlugin(), new Consumer() {
-                        @Override
-                        public void accept(Object ignored) {
-                            task.run();
-                        }
-                    }, null, 1);
-                } else {
-                    Bukkit.getScheduler().runTaskLater(getPlugin(), task, 1);
-                }
+                Schedulers.runLater(player, () -> teleport(player, delayedDismountLocation), 1);
             }
         }
     }
@@ -161,8 +160,8 @@ public class PlayerMoveListener extends AbstractListener {
         com.sk89q.worldedit.util.Location loc = session.testMoveTo(localPlayer,
             BukkitAdapter.adapt(event.getPlayer().getLocation()), MoveType.OTHER_CANCELLABLE); // white lie
         if (loc != null) {
-            if (getPlugin().isFolia()) {
-                PaperInterop.teleportAsync(player, BukkitAdapter.adapt(loc));
+            if (foliaTeleportListener != null) {
+                foliaTeleportListener.returnOnJoin(player, BukkitAdapter.adapt(loc));
             } else {
                 player.teleport(BukkitAdapter.adapt(loc));
             }

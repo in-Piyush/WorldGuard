@@ -75,7 +75,7 @@ public class AbstractEventDebounce<K> {
     }
 
     public static class Entry {
-        private Boolean cancelled;
+        private volatile Boolean cancelled;
 
         public void setCancelled(boolean cancelled) {
             this.cancelled = cancelled;

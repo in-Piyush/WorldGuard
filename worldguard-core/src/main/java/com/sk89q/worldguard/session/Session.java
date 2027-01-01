@@ -48,12 +48,13 @@ import static com.google.common.base.Preconditions.checkNotNull;
 public class Session {
 
     private final SessionManager manager;
-    private boolean disableBypass;
+    private volatile boolean disableBypass;
     private final HashMap<Class<?>, Handler> handlers = Maps.newLinkedHashMap();
-    private Location lastValid;
-    private Set<ProtectedRegion> lastRegionSet;
+    private volatile Location lastValid;
+    private volatile Set<ProtectedRegion> lastRegionSet;
     private final AtomicBoolean needRefresh = new AtomicBoolean(false);
     private boolean initialized;
+    private volatile boolean ready;
 
     /**
      * Create a new session.
@@ -97,6 +98,16 @@ public class Session {
     }
 
     /**
+     * Get the last location the player was allowed to be at.
+     *
+     * @return the location, or null if the session is not initialized
+     */
+    @Nullable
+    public Location getLastValidLocation() {
+        return lastValid;
+    }
+
+    /**
      * Initialize the session.
      *
      * @param player The player
@@ -122,12 +133,24 @@ public class Session {
         }
     }
 
-    synchronized void ensureInitialized(LocalPlayer player, BiConsumer<Session, LocalPlayer> initializer) {
+    void ensureInitialized(LocalPlayer player, BiConsumer<Session, LocalPlayer> initializer) {
+        if (!ready) {
+            initializeOnce(player, initializer);
+        }
+    }
+
+    private synchronized void initializeOnce(LocalPlayer player, BiConsumer<Session, LocalPlayer> initializer) {
+        // Handlers can look up the session while it's being initialized, which must not start over
         if (initialized) {
             return;
         }
         initialized = true;
-        initializer.accept(this, player);
+        try {
+            initializer.accept(this, player);
+        } finally {
+            // Other threads have to wait until now, as the handlers were not complete
+            ready = true;
+        }
     }
 
     /**
@@ -233,13 +256,12 @@ public class Session {
             return null;
         }
 
-        RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
-
-        if (!forced && needRefresh.getAndSet(false)) {
+        if (!forced && needRefresh.get() && needRefresh.getAndSet(false)) {
             forced = true;
         }
 
         if (forced || Locations.isDifferentBlock(lastValid, to)) {
+            RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
             ApplicableRegionSet toSet = query.getApplicableRegions(to);
 
             for (Handler handler : handlers.values()) {

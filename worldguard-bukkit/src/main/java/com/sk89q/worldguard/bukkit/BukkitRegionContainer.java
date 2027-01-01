@@ -26,6 +26,8 @@ import com.sk89q.worldedit.bukkit.BukkitWorld;
 import com.sk89q.worldedit.math.BlockVector2;
 import com.sk89q.worldedit.world.World;
 import com.sk89q.worldguard.WorldGuard;
+import com.sk89q.worldguard.bukkit.util.Locations;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import com.sk89q.worldguard.config.WorldConfiguration;
 import com.sk89q.worldguard.protection.managers.RegionManager;
 import com.sk89q.worldguard.protection.regions.RegionContainer;
@@ -40,7 +42,6 @@ import org.bukkit.event.world.WorldUnloadEvent;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 
 import javax.annotation.Nullable;
 
@@ -63,7 +64,6 @@ public class BukkitRegionContainer extends RegionContainer {
     }
 
     @Override
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public void initialize() {
         super.initialize();
         Bukkit.getPluginManager().registerEvents(new Listener() {
@@ -79,7 +79,7 @@ public class BukkitRegionContainer extends RegionContainer {
 
             @EventHandler
             public void onChunkLoad(ChunkLoadEvent event) {
-                RegionManager manager = get(BukkitAdapter.adapt(event.getWorld()));
+                RegionManager manager = get(Locations.adapt(event.getWorld()));
                 if (manager != null) {
                     Chunk chunk = event.getChunk();
                     manager.loadChunk(BlockVector2.at(chunk.getX(), chunk.getZ()));
@@ -88,7 +88,7 @@ public class BukkitRegionContainer extends RegionContainer {
 
             @EventHandler
             public void onChunkUnload(ChunkUnloadEvent event) {
-                RegionManager manager = get(BukkitAdapter.adapt(event.getWorld()));
+                RegionManager manager = get(Locations.adapt(event.getWorld()));
                 if (manager != null) {
                     Chunk chunk = event.getChunk();
                     manager.unloadChunk(BlockVector2.at(chunk.getX(), chunk.getZ()));
@@ -96,16 +96,7 @@ public class BukkitRegionContainer extends RegionContainer {
             }
         }, plugin);
 
-        if (WorldGuardPlugin.inst().isFolia()) {
-            Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, new Consumer() {
-                @Override
-                public void accept(Object ignored) {
-                    cache.invalidateAll();
-                }
-            }, CACHE_INVALIDATION_INTERVAL, CACHE_INVALIDATION_INTERVAL);
-        } else {
-            Bukkit.getScheduler().scheduleSyncRepeatingTask(plugin, cache::invalidateAll, CACHE_INVALIDATION_INTERVAL, CACHE_INVALIDATION_INTERVAL);
-        }
+        Schedulers.repeatGlobal(cache::invalidateAll, CACHE_INVALIDATION_INTERVAL);
     }
 
     public void shutdown() {

@@ -59,10 +59,12 @@ public class RegionContainerImpl {
     private static final int SAVE_INTERVAL = 1000 * 30;
 
     private final ConcurrentMap<Normal, RegionManager> mapping = new ConcurrentHashMap<>();
+    // The loaded managers by exact world name, so that queries don't have to normalize the name
+    private final ConcurrentMap<String, RegionManager> byName = new ConcurrentHashMap<>();
     private final Object lock = new Object();
     private final RegionDriver driver;
     private final Function<String, ? extends ConcurrentRegionIndex> indexFactory = new ChunkHashTable.Factory(new PriorityRTreeIndex.Factory());
-    private final Timer timer = new Timer("WorldGuard Region I/O");
+    private final Timer timer = new Timer("ShyamGuard Region I/O");
     private final FlagRegistry flagRegistry;
 
     private final Set<Normal> failingLoads = new HashSet<>();
@@ -109,11 +111,13 @@ public class RegionContainerImpl {
         synchronized (lock) {
             RegionManager manager = mapping.get(normal);
             if (manager != null) {
+                byName.put(name, manager);
                 return manager;
             } else {
                 try {
                     manager = createAndLoad(name);
                     mapping.put(normal, manager);
+                    byName.put(name, manager);
                     failingLoads.remove(normal);
                     return manager;
                 } catch (StorageException e) {
@@ -162,6 +166,7 @@ public class RegionContainerImpl {
                 }
 
                 mapping.remove(normal);
+                byName.values().removeIf(loaded -> loaded == manager);
                 failingSaves.remove(manager);
             }
 
@@ -186,6 +191,7 @@ public class RegionContainerImpl {
             }
 
             mapping.clear();
+            byName.clear();
             failingLoads.clear();
             failingSaves.clear();
         }
@@ -208,7 +214,8 @@ public class RegionContainerImpl {
     @Nullable
     public RegionManager get(String name) {
         checkNotNull(name);
-        return mapping.get(Normal.normal(name));
+        RegionManager manager = byName.get(name);
+        return manager != null ? manager : mapping.get(Normal.normal(name));
     }
 
     /**
@@ -277,6 +284,7 @@ public class RegionContainerImpl {
                         try {
                             RegionManager manager = createAndLoad(normal.toString());
                             mapping.put(normal, manager);
+                            byName.put(normal.toString(), manager);
                             it.remove();
                             log.info("Successfully loaded region data for '" + normal.toString() + "'");
                         } catch (StorageException e) {

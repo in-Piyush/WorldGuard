@@ -5,6 +5,10 @@ plugins {
     id("buildlogic.platform")
 }
 
+base {
+    archivesName = "shyamguard-bukkit"
+}
+
 dependencies {
     "api"(project(":worldguard-core"))
     "api"(libs.worldedit.bukkit) { isTransitive = false }

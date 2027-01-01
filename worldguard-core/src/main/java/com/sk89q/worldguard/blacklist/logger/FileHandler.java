@@ -30,9 +30,9 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.Iterator;
 import java.util.Map;
@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
 public class FileHandler implements LoggerHandler {
 
     private static Pattern pattern = Pattern.compile("%.");
-    private static SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+    private static final DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private int cacheSize = 10;
     private String pathPattern;
@@ -53,6 +53,7 @@ public class FileHandler implements LoggerHandler {
     private TreeMap<String,LogFileWriter> writers = new TreeMap<>();
     
     private final Logger logger;
+    private final LogQueue queue;
 
     /**
      * Construct the object.
@@ -65,6 +66,7 @@ public class FileHandler implements LoggerHandler {
         this.pathPattern = pathPattern;
         this.worldName = worldName;
         this.logger = logger;
+        this.queue = new LogQueue("ShyamGuard Blacklist File Log - " + worldName, logger);
     }
 
     /**
@@ -83,6 +85,7 @@ public class FileHandler implements LoggerHandler {
         this.cacheSize = cacheSize;
         this.worldName = worldName;
         this.logger = logger;
+        this.queue = new LogQueue("ShyamGuard Blacklist File Log - " + worldName, logger);
     }
 
     /**
@@ -154,11 +157,15 @@ public class FileHandler implements LoggerHandler {
     private void log(@Nullable LocalPlayer player, String message, String comment) {
         String path = buildPath(player != null ? player.getName() : null);
         if (path == null) return;
-        try {
-            String date = dateFormat.format(new Date());
-            String line = "[" + date + "] " + (player != null ? player.getName() : "Unknown Source") + ": " + message
-                    + (comment != null ? " (" + comment + ")" : "") + "\r\n";
 
+        String date = dateFormat.format(LocalDateTime.now());
+        String line = "[" + date + "] " + (player != null ? player.getName() : "Unknown Source") + ": " + message
+                + (comment != null ? " (" + comment + ")" : "") + "\r\n";
+        queue.add(() -> write(path, line));
+    }
+
+    private void write(String path, String line) {
+        try {
             LogFileWriter writer = writers.get(path);
 
             // Writer already exists!
@@ -236,14 +243,16 @@ public class FileHandler implements LoggerHandler {
 
     @Override
     public void close() {
-        for (Map.Entry<String,LogFileWriter> entry : writers.entrySet()) {
-            try {
-                entry.getValue().getWriter().close();
-            } catch (IOException ignore) {
+        queue.close(() -> {
+            for (Map.Entry<String,LogFileWriter> entry : writers.entrySet()) {
+                try {
+                    entry.getValue().getWriter().close();
+                } catch (IOException ignore) {
+                }
             }
-        }
 
-        writers.clear();
+            writers.clear();
+        });
     }
 
 }

@@ -23,6 +23,7 @@ import com.sk89q.worldguard.LocalPlayer;
 import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import com.sk89q.worldguard.bukkit.util.Entities;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -76,9 +77,13 @@ public class InvincibilityListener extends AbstractListener {
                 }
 
                 if (getWorldConfig(player.getWorld()).regionInvinciblityRemovesMobs
-                        && attacker instanceof LivingEntity && !(attacker instanceof Player)
-                        && !(attacker instanceof Tameable && ((Tameable) attacker).isTamed())) {
-                    attacker.remove();
+                        && attacker instanceof LivingEntity mob && !(attacker instanceof Player)) {
+                    // A shooter can be in a different region than its target on Folia
+                    Schedulers.run(mob, () -> {
+                        if (!(mob instanceof Tameable tameable && tameable.isTamed())) {
+                            mob.remove();
+                        }
+                    });
                 }
             }
         }

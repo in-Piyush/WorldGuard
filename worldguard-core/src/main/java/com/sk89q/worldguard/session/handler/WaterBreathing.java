@@ -32,7 +32,7 @@ public class WaterBreathing extends Handler {
         }
     }
 
-    public boolean waterBreathing;
+    public volatile boolean waterBreathing;
 
     public WaterBreathing(Session session) {
         super(session);

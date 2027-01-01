@@ -1010,11 +1010,11 @@ public final class RegionCommands extends RegionCommandsBase {
         RegionDriver toDriver = config.regionStoreDriverMap.get(to);
 
         if (fromDriver == null) {
-            throw new CommandException("The driver specified as 'from' does not seem to be supported in your version of WorldGuard.");
+            throw new CommandException("The driver specified as 'from' does not seem to be supported in your version of ShyamGuard.");
         }
 
         if (toDriver == null) {
-            throw new CommandException("The driver specified as 'to' does not seem to be supported in your version of WorldGuard.");
+            throw new CommandException("The driver specified as 'to' does not seem to be supported in your version of ShyamGuard.");
         }
 
         DriverMigration migration = new DriverMigration(fromDriver, toDriver, WorldGuard.getInstance().getFlagRegistry());
@@ -1035,7 +1035,7 @@ public final class RegionCommands extends RegionCommandsBase {
             container.migrate(migration);
             sender.print(
                     "Migration complete! This only migrated the data. If you already changed your settings to use " +
-                    "the target driver, then WorldGuard is now using the new data. If not, you have to adjust your " +
+                    "the target driver, then ShyamGuard is now using the new data. If not, you have to adjust your " +
                     "configuration to use the new driver and then restart your server.");
         } catch (MigrationException e) {
             log.log(Level.WARNING, "Failed to migrate", e);

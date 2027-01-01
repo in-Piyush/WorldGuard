@@ -144,7 +144,7 @@ public class SQLDriver implements RegionDriver {
                 throw new StorageException(
                         "Sorry, your tables are too old for the region SQL auto-migration system. " +
                                 "Please run region_manual_update_20110325.sql on your database, which comes " +
-                                "with WorldGuard or can be found in http://github.com/sk89q/worldguard");
+                                "with ShyamGuard or can be found in http://github.com/sk89q/worldguard");
             }
 
             // Our placeholders

@@ -38,6 +38,7 @@ import com.sk89q.worldguard.bukkit.protection.events.DisallowedPVPEvent;
 import com.sk89q.worldguard.bukkit.util.Entities;
 import com.sk89q.worldguard.bukkit.util.Events;
 import com.sk89q.worldguard.bukkit.util.InteropUtils;
+import com.sk89q.worldguard.bukkit.util.Locations;
 import com.sk89q.worldguard.bukkit.util.Materials;
 import com.sk89q.worldguard.commands.CommandUtils;
 import com.sk89q.worldguard.config.WorldConfiguration;
@@ -173,34 +174,34 @@ public class RegionProtectionListener extends AbstractListener {
             return;
         }
 
+        final StateFlag[] flags;
+        final String what;
+
+        /* Flint and steel, fire charge, etc. */
+        if (Materials.isFire(type)) {
+            Block block = event.getCause().getFirstBlock();
+            boolean fire = block != null && Materials.isFire(block.getType());
+            boolean lava = block != null && Materials.isLava(block.getType());
+            List<StateFlag> fireFlags = new ArrayList<>();
+            fireFlags.add(Flags.BLOCK_PLACE);
+            fireFlags.add(Flags.LIGHTER);
+            if (fire) fireFlags.add(Flags.FIRE_SPREAD);
+            if (lava) fireFlags.add(Flags.LAVA_FIRE);
+            flags = combine(event, fireFlags.toArray(new StateFlag[0]));
+            what = "place fire";
+
+        } else if (type == Material.FROSTED_ICE) {
+            event.setSilent(true); // gets spammy
+            flags = combine(event, Flags.BLOCK_PLACE, Flags.FROSTED_ICE_FORM);
+            what = "use frostwalker"; // hidden anyway
+        /* Everything else */
+        } else {
+            flags = combine(event, Flags.BLOCK_PLACE);
+            what = "place that block";
+        }
+
         event.filter((Predicate<Location>) target -> {
-            boolean canPlace;
-            String what;
-
-            /* Flint and steel, fire charge, etc. */
-            if (Materials.isFire(type)) {
-                Block block = event.getCause().getFirstBlock();
-                boolean fire = block != null && Materials.isFire(block.getType());
-                boolean lava = block != null && Materials.isLava(block.getType());
-                List<StateFlag> flags = new ArrayList<>();
-                flags.add(Flags.BLOCK_PLACE);
-                flags.add(Flags.LIGHTER);
-                if (fire) flags.add(Flags.FIRE_SPREAD);
-                if (lava) flags.add(Flags.LAVA_FIRE);
-                canPlace = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, flags.toArray(new StateFlag[flags.size()])));
-                what = "place fire";
-
-            } else if (type == Material.FROSTED_ICE) {
-                event.setSilent(true); // gets spammy
-                canPlace = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.BLOCK_PLACE, Flags.FROSTED_ICE_FORM));
-                what = "use frostwalker"; // hidden anyway
-            /* Everything else */
-            } else {
-                canPlace = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.BLOCK_PLACE));
-                what = "place that block";
-            }
-
-            if (!canPlace) {
+            if (!query.testBuild(Locations.adapt(target), associable, flags)) {
                 tellErrorMessage(event, event.getCause(), target, what);
                 return false;
             }
@@ -220,22 +221,22 @@ public class RegionProtectionListener extends AbstractListener {
         if (!event.isCancelled()) {
             final RegionAssociable associable = createRegionAssociable(event.getCause());
 
+            final StateFlag[] flags;
+            final String what;
+
+            /* TNT */
+            if (event.getCause().find(EntityType.TNT, EntityType.TNT_MINECART, EntityType.SULFUR_CUBE) != null) {
+                flags = combine(event, Flags.BLOCK_BREAK, Flags.TNT);
+                what = "use dynamite";
+
+            /* Everything else */
+            } else {
+                flags = combine(event, Flags.BLOCK_BREAK);
+                what = "break that block";
+            }
+
             event.filter((Predicate<Location>) target -> {
-                boolean canBreak;
-                String what;
-
-                /* TNT */
-                if (event.getCause().find(EntityType.TNT, EntityType.TNT_MINECART, EntityType.SULFUR_CUBE) != null) {
-                    canBreak = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.BLOCK_BREAK, Flags.TNT));
-                    what = "use dynamite";
-
-                /* Everything else */
-                } else {
-                    canBreak = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.BLOCK_BREAK));
-                    what = "break that block";
-                }
-
-                if (!canBreak) {
+                if (!query.testBuild(Locations.adapt(target), associable, flags)) {
                     tellErrorMessage(event, event.getCause(), target, what);
                     return false;
                 }
@@ -261,47 +262,47 @@ public class RegionProtectionListener extends AbstractListener {
 
             /* Saplings, etc. */
             if (Materials.isConsideredBuildingIfUsed(type)) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event));
                 what = "use that";
 
             /* Inventory */
             } else if (Materials.isInventoryBlock(type)) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.CHEST_ACCESS));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.CHEST_ACCESS));
                 what = "open that";
 
             /* Inventory for blocks with the possibility to be only use, e.g. lectern */
             } else if (handleAsInventoryUsage(event.getOriginalEvent())) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.CHEST_ACCESS));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.CHEST_ACCESS));
                 what = "take that";
 
             /* Anvils */
             } else if (Materials.isAnvil(type)) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.USE_ANVIL));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.USE_ANVIL));
                 what = "use that";
 
             /* Beds */
             } else if (Materials.isBed(type)) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.INTERACT, Flags.SLEEP));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.INTERACT, Flags.SLEEP));
                 what = "sleep";
 
             /* Respawn Anchors */
             } else if(type == Material.RESPAWN_ANCHOR) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.INTERACT, Flags.RESPAWN_ANCHORS));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.INTERACT, Flags.RESPAWN_ANCHORS));
                 what = "use anchors";
 
             /* TNT */
             } else if (type == Material.TNT) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.INTERACT, Flags.TNT));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.INTERACT, Flags.TNT));
                 what = "use explosives";
 
             /* Legacy USE flag */
             } else if (Materials.isUseFlagApplicable(type)) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.INTERACT, Flags.USE));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.INTERACT, Flags.USE));
                 what = "use that";
 
             /* Everything else */
             } else {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.INTERACT));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.INTERACT));
                 what = "use that";
             }
 
@@ -331,26 +332,26 @@ public class RegionProtectionListener extends AbstractListener {
 
         /* Vehicles */
         if (Entities.isVehicle(type)) {
-            canSpawn = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.PLACE_VEHICLE));
+            canSpawn = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.PLACE_VEHICLE));
             what = "place vehicles";
 
         /* Item pickup */
         } else if (event.getEntity() instanceof Item) {
-            canSpawn = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.ITEM_DROP));
+            canSpawn = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.ITEM_DROP));
             what = "drop items";
 
         /* XP drops */
         } else if (type == EntityType.EXPERIENCE_ORB) {
-            canSpawn = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.EXP_DROPS));
+            canSpawn = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.EXP_DROPS));
             what = "drop XP";
 
         } else if (Entities.isAoECloud(type)) {
-            canSpawn = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.POTION_SPLASH));
+            canSpawn = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.POTION_SPLASH));
             what = "use lingering potions";
 
         /* Everything else */
         } else {
-            canSpawn = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event));
+            canSpawn = query.testBuild(Locations.adapt(target), associable, combine(event));
             what = "place things";
         }
 
@@ -376,17 +377,17 @@ public class RegionProtectionListener extends AbstractListener {
 
         /* Vehicles */
         if (Entities.isVehicle(type)) {
-            canDestroy = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.DESTROY_VEHICLE));
+            canDestroy = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.DESTROY_VEHICLE));
             what = "break vehicles";
 
         /* Item pickup */
         } else if (event.getEntity() instanceof Item || event.getEntity() instanceof ExperienceOrb) {
-            canDestroy = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.ITEM_PICKUP));
+            canDestroy = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.ITEM_PICKUP));
             what = "pick up items";
 
         /* Everything else */
         } else {
-            canDestroy = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event));
+            canDestroy = query.testBuild(Locations.adapt(target), associable, combine(event));
             what = "break things";
         }
 
@@ -414,7 +415,7 @@ public class RegionProtectionListener extends AbstractListener {
         final EntityType type = entity.getType();
         if (Entities.isHostile(entity) || Entities.isAmbient(entity)
                 || entity instanceof Player || Entities.isNPC(entity)) {
-            canUse = event.getRelevantFlags().isEmpty() || query.queryState(BukkitAdapter.adapt(target), associable, combine(event)) != State.DENY;
+            canUse = event.getRelevantFlags().isEmpty() || query.queryState(Locations.adapt(target), associable, combine(event)) != State.DENY;
             what = "use that";
         /* Paintings, item frames, etc. */
         } else if (Entities.isConsideredBuildingIfUsed(entity)
@@ -423,13 +424,13 @@ public class RegionProtectionListener extends AbstractListener {
             if ((type == EntityType.ITEM_FRAME || type == EntityType.GLOW_ITEM_FRAME)
                     && event.getCause().getFirstPlayer() != null
                     && ((ItemFrame) entity).getItem().getType() != Material.AIR) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.ITEM_FRAME_ROTATE));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.ITEM_FRAME_ROTATE));
                 what = "change that";
             } else if (event.getOriginalEvent() instanceof InventoryOpenEvent || event.getOriginalEvent() instanceof InventoryMoveItemEvent) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.CHEST_ACCESS));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.CHEST_ACCESS));
                 what = "open that";
             } else {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event));
                 what = "change that";
             }
         /* Ridden on use */
@@ -440,7 +441,7 @@ public class RegionProtectionListener extends AbstractListener {
             if (original instanceof PlayerLeashEntityEvent
                     || original instanceof PlayerUnleashEntityEvent
                     || original instanceof PlayerShearEntityEvent) {
-                canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event));
+                canUse = query.testBuild(Locations.adapt(target), associable, combine(event));
                 what = "use that";
             } else {
                 // this is bypassed here as it's handled by the entity mount listener below
@@ -450,7 +451,7 @@ public class RegionProtectionListener extends AbstractListener {
             }
         /* Everything else */
         } else {
-            canUse = query.testBuild(BukkitAdapter.adapt(target), associable, combine(event, Flags.INTERACT));
+            canUse = query.testBuild(Locations.adapt(target), associable, combine(event, Flags.INTERACT));
             what = "use that";
         }
 

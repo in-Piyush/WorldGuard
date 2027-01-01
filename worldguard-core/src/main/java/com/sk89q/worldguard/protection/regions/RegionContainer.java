@@ -204,7 +204,7 @@ public abstract class RegionContainer {
                 migrate(migrator);
 
                 WorldGuard.logger.info("Regions saved after UUID migration! This won't happen again unless " +
-                        "you change the relevant configuration option in WorldGuard's config.");
+                        "you change the relevant configuration option in ShyamGuard's config.");
 
                 config.disableUuidMigration();
             } catch (MigrationException e) {

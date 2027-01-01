@@ -21,6 +21,7 @@ package com.sk89q.worldguard.protection.managers.index;
 
 import com.sk89q.worldedit.math.BlockVector2;
 import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldguard.protection.managers.RemovalStrategy;
 import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
 import com.sk89q.worldguard.protection.regions.ProtectedPolygonalRegion;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
@@ -32,6 +33,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -221,5 +224,58 @@ public class ChunkHashTableTest {
                 assertMatchesContains(table, regions, x, z);
             }
         }
+    }
+
+    @Test
+    public void testForgetAndChangeKeepChunksApart() throws Exception {
+        // Coordinates whose signs and halves are easy to mix up in a packed key
+        ProtectedRegion negativeX = cuboid("negative-x", -16, 0, -1, 15);
+        ProtectedRegion negativeZ = cuboid("negative-z", 0, -16, 15, -1);
+        ChunkHashTable table = createTable(List.of(negativeX, negativeZ), -16, -16, 15, 15);
+        assertEquals(Set.of("negative-x"), applicable(table, -1, QUERY_Y, 0));
+        assertEquals(Set.of("negative-z"), applicable(table, 0, QUERY_Y, -1));
+
+        table.forget(BlockVector2.at(-1, -1));
+        assertEquals(Set.of("negative-x"), applicable(table, -1, QUERY_Y, 0));
+
+        table.remove("negative-x", RemovalStrategy.UNSET_PARENT_IN_CHILDREN);
+        assertTrue(table.awaitCompletion(30, TimeUnit.SECONDS));
+        assertEquals(Set.of(), applicable(table, -1, QUERY_Y, 0));
+        assertEquals(Set.of("negative-z"), applicable(table, 0, QUERY_Y, -1));
+    }
+
+    @Test
+    public void testQueriesWhileChunksLoadAndRegionsChange() throws Exception {
+        ChunkHashTable table = new ChunkHashTable(new PriorityRTreeIndex(), "test");
+        table.add(cuboid("always", 0, 0, 63, 63));
+
+        AtomicBoolean done = new AtomicBoolean();
+        AtomicInteger misses = new AtomicInteger();
+        List<Thread> readers = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Thread reader = new Thread(() -> {
+                for (int n = 0; !done.get(); n++) {
+                    if (!applicable(table, n & 63, QUERY_Y, n >> 6 & 63).contains("always")) {
+                        misses.incrementAndGet();
+                    }
+                }
+            });
+            readers.add(reader);
+            reader.start();
+        }
+        for (int i = 0; i < 300; i++) {
+            BlockVector2 chunk = BlockVector2.at(i & 3, i >> 2 & 3);
+            table.forget(chunk);
+            table.bias(chunk);
+            table.add(cuboid("extra-" + i % 10, 0, 0, i & 63, 63));
+        }
+        done.set(true);
+        for (Thread reader : readers) {
+            reader.join();
+        }
+        assertEquals(0, misses.get());
+
+        assertTrue(table.awaitCompletion(30, TimeUnit.SECONDS));
+        assertTrue(applicable(table, 0, QUERY_Y, 0).contains("extra-9"));
     }
 }

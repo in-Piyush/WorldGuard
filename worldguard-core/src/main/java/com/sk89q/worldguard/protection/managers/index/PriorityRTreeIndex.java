@@ -52,7 +52,7 @@ public class PriorityRTreeIndex extends HashMapIndex {
     private static final int BRANCH_FACTOR = 30;
     private static final MBRConverter<ProtectedRegion> CONVERTER = new ProtectedRegionMBRConverter();
 
-    private PRTree<ProtectedRegion> tree;
+    private volatile PRTree<ProtectedRegion> tree;
 
     public PriorityRTreeIndex() {
         tree = new PRTree<>(CONVERTER, BRANCH_FACTOR);
@@ -68,13 +68,15 @@ public class PriorityRTreeIndex extends HashMapIndex {
 
     @Override
     public void applyContaining(BlockVector3 position, Predicate<ProtectedRegion> consumer) {
-        Set<ProtectedRegion> seen = new HashSet<>();
+        Set<ProtectedRegion> seen = null;
         MBR pointMBR = new SimpleMBR(position.x(), position.x(), position.y(), position.y(), position.z(), position.z());
 
         for (ProtectedRegion region : tree.find(pointMBR)) {
-            if (region.contains(position) && !seen.contains(region)) {
-                seen.add(region);
-                if (!consumer.test(region)) {
+            if (region.contains(position)) {
+                if (seen == null) {
+                    seen = new HashSet<>();
+                }
+                if (seen.add(region) && !consumer.test(region)) {
                     break;
                 }
             }

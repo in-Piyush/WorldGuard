@@ -23,6 +23,7 @@ import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
 import com.sk89q.worldguard.protection.flags.Flags;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.Tag;
 import org.bukkit.entity.EntityType;
@@ -34,6 +35,7 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
@@ -81,7 +83,13 @@ public final class Materials {
         ENTITY_ITEMS.put(EntityType.ARMOR_STAND, Material.ARMOR_STAND);
         ENTITY_ITEMS.put(EntityType.END_CRYSTAL, Material.END_CRYSTAL);
         ENTITY_ITEMS.put(EntityType.CUSHION, Material.WHITE_CUSHION);
-        ENTITY_ITEMS.put(EntityType.ICE_BALL, Material.ICE_BALL);
+
+        // 26.4, missing on 26.3
+        Material iceBall = Material.getMaterial("ICE_BALL");
+        EntityType iceBallEntity = Registry.ENTITY_TYPE.get(NamespacedKey.minecraft("ice_ball"));
+        if (iceBall != null && iceBallEntity != null) {
+            ENTITY_ITEMS.put(iceBallEntity, iceBall);
+        }
 
         // All boat items should have an entity equivalent, so we can use the tag to map them out.
         Tag.ITEMS_BOATS.getValues().forEach(mat -> {
@@ -958,17 +966,19 @@ public final class Materials {
         MATERIAL_FLAGS.put(Material.SHELF_MUSHROOM, 0);
         putMaterialTag(Tag.ITEMS_CUSHIONS, 0);
 
-        // 26.4
-        MATERIAL_FLAGS.put(Material.BRITTLE_ICE, 0);
-        MATERIAL_FLAGS.put(Material.ICE_CRYSTAL, 0);
-        MATERIAL_FLAGS.put(Material.ICE_BALL, 0);
-        MATERIAL_FLAGS.put(Material.CALCITE_PILLAR, 0);
-        MATERIAL_FLAGS.put(Material.CHISELED_PACKED_ICE, 0);
-        MATERIAL_FLAGS.put(Material.CHISELED_SOULSHALE, 0);
-        MATERIAL_FLAGS.put(Material.PACKED_ICE_BRICKS, 0);
-        MATERIAL_FLAGS.put(Material.POLISHED_CALCITE, 0);
-        MATERIAL_FLAGS.put(Material.POLISHED_CALCITE_BRICKS, 0);
-        MATERIAL_FLAGS.put(Material.SNOW_BRICKS, 0);
+        // 26.4 (looked up by name, because 26.3 is supported too)
+        Stream.of(
+                "BRITTLE_ICE",
+                "ICE_CRYSTAL",
+                "ICE_BALL",
+                "CALCITE_PILLAR",
+                "CHISELED_PACKED_ICE",
+                "CHISELED_SOULSHALE",
+                "PACKED_ICE_BRICKS",
+                "POLISHED_CALCITE",
+                "POLISHED_CALCITE_BRICKS",
+                "SNOW_BRICKS"
+        ).map(Material::getMaterial).filter(Objects::nonNull).forEach(mat -> MATERIAL_FLAGS.put(mat, 0));
 
         Stream.concat(Stream.concat(
                 Tag.CORAL_BLOCKS.getValues().stream(),
@@ -1036,7 +1046,11 @@ public final class Materials {
         DAMAGE_EFFECTS.add(PotionEffectType.WEAVING);
         DAMAGE_EFFECTS.add(PotionEffectType.OOZING);
         DAMAGE_EFFECTS.add(PotionEffectType.INFESTED);
-        DAMAGE_EFFECTS.add(PotionEffectType.FREEZING);
+        // 26.4, missing on 26.3
+        PotionEffectType freezing = Registry.EFFECT.get(NamespacedKey.minecraft("freezing"));
+        if (freezing != null) {
+            DAMAGE_EFFECTS.add(freezing);
+        }
     }
 
     private Materials() {

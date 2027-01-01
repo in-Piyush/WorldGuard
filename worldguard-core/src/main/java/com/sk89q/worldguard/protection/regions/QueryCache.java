@@ -40,7 +40,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 public class QueryCache {
 
-    private final ConcurrentMap<CacheKey, Map<QueryOption, ApplicableRegionSet>> cache = new ConcurrentHashMap<>(16, 0.75f, 2);
+    private volatile ConcurrentMap<CacheKey, Map<QueryOption, ApplicableRegionSet>> cache = new ConcurrentHashMap<>();
 
     /**
      * Get from the cache a {@code ApplicableRegionSet} if an entry exists;
@@ -56,15 +56,23 @@ public class QueryCache {
         checkNotNull(location);
         checkNotNull(option);
 
+        ConcurrentMap<CacheKey, Map<QueryOption, ApplicableRegionSet>> cache = this.cache;
         CacheKey key = new CacheKey(location);
-        return cache.compute(key, (k, v) -> option.createCache(manager, location, v)).get(option);
+        // Cached maps are never modified, so hits don't have to lock
+        Map<QueryOption, ApplicableRegionSet> cached = cache.get(key);
+        ApplicableRegionSet result = cached != null ? cached.get(option) : null;
+        return result != null ? result
+                : cache.compute(key, (k, v) -> option.createCache(manager, location, v)).get(option);
     }
 
     /**
      * Invalidate the cache and clear its contents.
      */
     public void invalidateAll() {
-        cache.clear();
+        // clear() would have to walk through the whole table, which never shrinks
+        if (!cache.isEmpty()) {
+            cache = new ConcurrentHashMap<>();
+        }
     }
 
     /**

@@ -34,6 +34,7 @@ import com.sk89q.worldguard.protection.managers.storage.DifferenceSaveException;
 import com.sk89q.worldguard.protection.managers.storage.RegionDatabase;
 import com.sk89q.worldguard.protection.managers.storage.StorageException;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
+import com.sk89q.worldguard.protection.regions.RegionQuery;
 import com.sk89q.worldguard.protection.regions.RegionQuery.QueryOption;
 import com.sk89q.worldguard.util.Normal;
 
@@ -58,7 +59,7 @@ public final class RegionManager {
     private final RegionDatabase store;
     private final Function<String, ? extends ConcurrentRegionIndex> indexFactory;
     private final FlagRegistry flagRegistry;
-    private ConcurrentRegionIndex index;
+    private volatile ConcurrentRegionIndex index;
 
     /**
      * Create a new index.
@@ -318,6 +319,18 @@ public final class RegionManager {
         Set<ProtectedRegion> regions = Sets.newHashSet();
         index.applyContaining(position, option.createIndexConsumer(regions));
         return new RegionResultSet(option.constructResult(regions), index.get("__global__"), true);
+    }
+
+    /**
+     * Get a prepared result for the given position, if there is nothing that
+     * has to be combined. This is an internal method. Use {@link RegionQuery}.
+     *
+     * @param position the position
+     * @return a region set, which is the same for all query options, or null
+     */
+    @Nullable
+    public ApplicableRegionSet getSharedResult(BlockVector3 position) {
+        return index.getSharedResult(position);
     }
 
     /**

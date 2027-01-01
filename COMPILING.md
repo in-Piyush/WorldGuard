@@ -1,7 +1,7 @@
 Compiling
 =========
 
-You can compile WorldGuard as long as you have some version of Java greater than or equal to 25 installed.
+You can compile ShyamGuard as long as you have some version of Java greater than or equal to 25 installed.
 Gradle will download JDK 25 specifically if needed, but it needs some version of Java to bootstrap from.
 
 The build process uses Gradle, which you do *not* need to download. WorldGuard is a multi-module project with three modules:
@@ -27,11 +27,11 @@ The build process uses Gradle, which you do *not* need to download. WorldGuard i
 You will find:
 
 * The core WorldGuard API in **worldguard-core/build/libs**
-* WorldGuard for Bukkit in **worldguard-bukkit/build/libs**
+* ShyamGuard for Bukkit in **worldguard-bukkit/build/libs**
 
-If you want to use WorldGuard, use the `-dist` version.
+If you want to use ShyamGuard, use the `-dist` version.
 
-(The -dist version includes WorldGuard + necessary libraries.)
+(The -dist version includes ShyamGuard + necessary libraries.)
 
 ## Other commands
 

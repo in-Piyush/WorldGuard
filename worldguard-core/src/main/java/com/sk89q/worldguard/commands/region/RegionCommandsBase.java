@@ -294,7 +294,7 @@ class RegionCommandsBase {
     protected static RegionManager checkRegionManager(World world) throws CommandException {
         if (!WorldGuard.getInstance().getPlatform().getGlobalStateManager().get(world).useRegions) {
             throw new CommandException("Region support is disabled in the target world. " +
-                    "It can be enabled per-world in WorldGuard's configuration files. " +
+                    "It can be enabled per-world in ShyamGuard's configuration files. " +
                     "However, you may need to restart your server afterwards.");
         }
 
@@ -328,7 +328,7 @@ class RegionCommandsBase {
             BlockVector3 max = selection.getMaximumPoint();
             return new ProtectedCuboidRegion(id, min, max);
         } else {
-            throw new CommandException("Sorry, you can only use cuboids and polygons for WorldGuard regions.");
+            throw new CommandException("Sorry, you can only use cuboids and polygons for ShyamGuard regions.");
         }
     }
 
@@ -393,7 +393,7 @@ class RegionCommandsBase {
         if (spawn != null) {
             if (!spawn.getIntersectingRegions(ImmutableList.of(region)).isEmpty()) {
                 sender.print(ErrorFormat.wrap("Warning!")
-                        .append(TextComponent.of(" This region overlaps vanilla's spawn protection. WorldGuard cannot " +
+                        .append(TextComponent.of(" This region overlaps vanilla's spawn protection. ShyamGuard cannot " +
                                 "override this, and only server operators will be able to interact with this area.", TextColor.WHITE)));
                 return true;
             }

@@ -35,7 +35,7 @@ import java.util.List;
 public class ConfigReport extends DataReport {
 
     public ConfigReport() {
-        super("WorldGuard Configuration");
+        super("ShyamGuard Configuration");
 
         List<? extends World> worlds = WorldEdit.getInstance().getPlatformManager().queryCapability(Capability.GAME_HOOKS).getWorlds();
 

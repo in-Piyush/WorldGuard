@@ -21,6 +21,8 @@ package com.sk89q.worldguard.bukkit.util.report;
 
 import com.google.common.collect.Maps;
 import com.sk89q.worldedit.util.report.DataReport;
+import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
@@ -52,7 +54,9 @@ public class PerformanceReport extends DataReport {
 
             // Collect tile entities
             int teCount = 0;
+            // Chunks of other regions can't be read on Folia, so this covers the region running the command there
             for (Chunk chunk : world.getLoadedChunks()) {
+                if (!Schedulers.isOwned(world, chunk.getX(), chunk.getZ())) continue;
                 teCount += chunk.getTileEntities().length;
                 for (BlockState state : chunk.getTileEntities()) {
                     Class<? extends BlockState> cls = state.getClass();
@@ -64,7 +68,7 @@ public class PerformanceReport extends DataReport {
                     }
                 }
             }
-            report.append("Tile Entity Count", teCount);
+            report.append(WorldGuardPlugin.inst().isFolia() ? "Tile Entity Count (this region)" : "Tile Entity Count", teCount);
 
             // Collect entities
             for (Entity entity : world.getEntities()) {

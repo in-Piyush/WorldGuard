@@ -1,5 +1,16 @@
 # Changelog
 
+## ShyamGuard (unreleased)
+
+* Forked from WorldGuard and renamed to ShyamGuard. Data in `plugins/WorldGuard` is copied on the first start.
+* Folia: regions are enforced for teleports, ender pearls and respawns, which fire no events there.
+* Folia: commands, weather, halt activity mode, debug tools and reports run on the threads that own what they touch.
+* Region lookups no longer block each other when they come from several threads.
+* Blocks in no region or in a single region no longer need a new lookup each, which makes explosions much cheaper.
+* Fixed inventory clicks copying the whole container when there is no blacklist.
+* Blacklist logs are written to files and databases on a separate thread instead of the server thread.
+* Fixed protection failing with errors on 26.3 servers, because of blocks that only exist in 26.4.
+
 ## 7.0.22
 
 * Fixed error when Bukkit moves a player after they have disconnected.

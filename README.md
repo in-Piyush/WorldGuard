@@ -1,8 +1,8 @@
-<h1>
-    <img src="worldguard-logo.svg" alt="WorldGuard" width="400" /> 
-</h1>
+# ShyamGuard
 
-WorldGuard lets you and players guard areas of land against griefers and undesirables, as well as tweak and disable various gameplay features of Minecraft.
+**Ultimate fork of [WorldGuard](https://github.com/EngineHub/WorldGuard)**, with extended Folia support and less work per protection check.
+
+ShyamGuard lets you and players guard areas of land against griefers and undesirables, as well as tweak and disable various gameplay features of Minecraft.
 
 * Block creeper and wither block damage, falling damage, etc.
 * Disable fire spread, lava fire spread, ice formation, Endermen picking up blocks, etc.
@@ -15,30 +15,29 @@ WorldGuard lets you and players guard areas of land against griefers and undesir
 * Add useful commands like an immediate "STOP ALL FIRE SPREAD" command
 * Enable only features you want! Everything is off by default
 
-WorldGuard is open source and is available under the GNU Lesser
-General Public License v3.
+Requirements
+------------
 
-A Bukkit server implementation (such as [Paper](https://papermc.io)) and the [WorldEdit plugin](https://dev.bukkit.org/projects/worldedit) are required to use WorldGuard. You can get a release copy of WorldGuard from the [BukkitDev site](https://dev.bukkit.org/projects/worldguard).
+* [Paper](https://papermc.io) or [Folia](https://papermc.io/software/folia)
+* [WorldEdit](https://dev.bukkit.org/projects/worldedit)
+
+Switching from WorldGuard
+-------------------------
+
+1. Stop the server and make a backup.
+2. Replace the WorldGuard jar with the ShyamGuard jar. Don't install both.
+3. Start the server. Your configuration and regions are copied from `plugins/WorldGuard` to `plugins/ShyamGuard`. The old folder is kept, but no longer used.
+
+Commands (`/rg`, `/wg`), permissions (`worldguard.*`), flags and the `com.sk89q.worldguard` API are the same. Plugins that depend on WorldGuard find ShyamGuard under that name.
 
 Compiling
 ---------
 
 See [COMPILING.md](COMPILING.md).
 
-Contributing
-------------
+Credits and license
+-------------------
 
-We happily accept contributions, especially through pull requests on GitHub.
+WorldGuard is made by sk89q, [EngineHub](https://enginehub.org/worldguard) and its contributors. ShyamGuard is an independent fork, so please don't report its problems to them. Their [documentation](https://worldguard.enginehub.org/en/latest/) applies to ShyamGuard too.
 
-Please read CONTRIBUTING.md for important guidelines to follow.
-
-Submissions must be licensed under the GNU Lesser General Public License v3.
-
-Links
------
-
-* [Homepage](https://enginehub.org/worldguard)
-* [Discord](https://discord.gg/enginehub)
-* [Issue tracker](https://github.com/EngineHub/WorldGuard/issues)
-* [Continuous integration](https://builds.enginehub.org) [![Build Status](https://ci.enginehub.org/app/rest/builds/buildType:bt11,branch:master/statusIcon.svg)](http://ci.enginehub.org/viewType.html?buildTypeId=bt11&guest=1)
-* [End-user documentation](https://worldguard.enginehub.org/en/latest/)
+ShyamGuard is open source and is available under the GNU Lesser General Public License v3, like WorldGuard. See [LICENSE.txt](LICENSE.txt).

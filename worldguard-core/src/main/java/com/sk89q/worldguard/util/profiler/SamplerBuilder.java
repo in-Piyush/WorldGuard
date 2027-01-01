@@ -39,7 +39,7 @@ import java.util.function.Predicate;
 
 public class SamplerBuilder {
 
-    private static final Timer timer = new Timer("WorldGuard Sampler", true);
+    private static final Timer timer = new Timer("ShyamGuard Sampler", true);
     private int interval = 100;
     private long runTime = TimeUnit.MINUTES.toMillis(5);
     private Predicate<ThreadInfo> threadFilter = thread -> true;

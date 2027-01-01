@@ -22,6 +22,7 @@ package com.sk89q.worldguard.bukkit;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.extension.platform.Capability;
 import com.sk89q.worldedit.world.World;
+import com.sk89q.worldguard.blacklist.Blacklist;
 import com.sk89q.worldguard.config.YamlConfigurationManager;
 import com.sk89q.worldedit.util.report.Unreported;
 import io.papermc.lib.PaperLib;
@@ -76,11 +77,19 @@ public class BukkitConfigurationManager extends YamlConfigurationManager {
 
     @Override
     public void unload() {
+        for (BukkitWorldConfiguration config : worlds.values()) {
+            Blacklist blacklist = config.getBlacklist();
+            if (blacklist != null) {
+                blacklist.getLogger().close();
+            }
+        }
         worlds.clear();
     }
 
     @Override
     public void postLoad() {
+        // Drop anything another thread built from the old file while this one was being read
+        unload();
         // Load configurations for each world
         for (World world : WorldEdit.getInstance().getPlatformManager().queryCapability(Capability.GAME_HOOKS).getWorlds()) {
             get(world);

@@ -35,7 +35,7 @@ public class GodMode extends Handler {
         }
     }
 
-    private boolean godMode;
+    private volatile boolean godMode;
 
     public GodMode(Session session) {
         super(session);

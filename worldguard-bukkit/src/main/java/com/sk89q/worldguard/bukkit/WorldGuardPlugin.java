@@ -45,6 +45,7 @@ import com.sk89q.worldguard.bukkit.listener.BuildPermissionListener;
 import com.sk89q.worldguard.bukkit.listener.ChestProtectionListener;
 import com.sk89q.worldguard.bukkit.listener.DebuggingListener;
 import com.sk89q.worldguard.bukkit.listener.EventAbstractionListener;
+import com.sk89q.worldguard.bukkit.listener.FoliaTeleportListener;
 import com.sk89q.worldguard.bukkit.listener.InvincibilityListener;
 import com.sk89q.worldguard.bukkit.listener.PlayerModesListener;
 import com.sk89q.worldguard.bukkit.listener.PlayerMoveListener;
@@ -64,9 +65,11 @@ import com.sk89q.worldguard.bukkit.session.BukkitSessionManager;
 import com.sk89q.worldguard.bukkit.util.ClassSourceValidator;
 import com.sk89q.worldguard.bukkit.util.Entities;
 import com.sk89q.worldguard.bukkit.util.Events;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import com.sk89q.worldguard.commands.GeneralCommands;
 import com.sk89q.worldguard.commands.ProtectionCommands;
 import com.sk89q.worldguard.commands.ToggleCommands;
+import com.sk89q.worldguard.internal.DataFolderMigration;
 import com.sk89q.worldguard.protection.flags.Flag;
 import com.sk89q.worldguard.protection.flags.Flags;
 import com.sk89q.worldguard.protection.flags.registry.SimpleFlagRegistry;
@@ -97,9 +100,12 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -142,7 +148,6 @@ public class WorldGuardPlugin extends JavaPlugin {
      * Called on plugin enable.
      */
     @Override
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public void onEnable() {
         // Catch bad things being done by naughty plugins that include WorldGuard's classes
         ClassSourceValidator verifier = new ClassSourceValidator(this);
@@ -150,7 +155,15 @@ public class WorldGuardPlugin extends JavaPlugin {
 
         configureLogger();
 
-        getDataFolder().mkdirs(); // Need to create the plugins/WorldGuard folder
+        WorldGuard.logger.info("ShyamGuard - Ultimate fork of WorldGuard");
+        for (Plugin plugin : getServer().getPluginManager().getPlugins()) {
+            if (plugin != this && plugin.getName().equals("WorldGuard")) {
+                WorldGuard.logger.severe("WorldGuard is installed too. ShyamGuard replaces it, so please remove the WorldGuard jar.");
+            }
+        }
+
+        migrateData();
+        getDataFolder().mkdirs(); // Need to create the plugins/ShyamGuard folder
 
         PermissionsResolverManager.initialize(this);
 
@@ -170,16 +183,9 @@ public class WorldGuardPlugin extends JavaPlugin {
             reg.register(GeneralCommands.class);
         }
 
-        if (this.isFolia()) {
-            getServer().getGlobalRegionScheduler().runAtFixedRate(this, new Consumer() {
-                @Override
-                public void accept(Object ignored) {
-                    sessionManager.run();
-                }
-            }, BukkitSessionManager.RUN_DELAY, BukkitSessionManager.RUN_DELAY);
-        } else {
-            getServer().getScheduler().scheduleSyncRepeatingTask(this, sessionManager, BukkitSessionManager.RUN_DELAY, BukkitSessionManager.RUN_DELAY);
-        }
+        registerOldCommandNames();
+
+        Schedulers.repeatGlobal(sessionManager, BukkitSessionManager.RUN_DELAY);
 
         // Register events
         getServer().getPluginManager().registerEvents(sessionManager, this);
@@ -192,7 +198,11 @@ public class WorldGuardPlugin extends JavaPlugin {
         (new WorldGuardHangingListener(this)).registerEvents();
 
         // Modules
-        (playerMoveListener = new PlayerMoveListener(this)).registerEvents();
+        FoliaTeleportListener foliaTeleportListener = null;
+        if (this.isFolia()) {
+            (foliaTeleportListener = new FoliaTeleportListener(this)).registerEvents();
+        }
+        (playerMoveListener = new PlayerMoveListener(this, foliaTeleportListener)).registerEvents();
         (new BlacklistListener(this)).registerEvents();
         (new ChestProtectionListener(this)).registerEvents();
         (new RegionProtectionListener(this)).registerEvents();
@@ -220,23 +230,8 @@ public class WorldGuardPlugin extends JavaPlugin {
         }
         worldListener.registerEvents();
 
-        if (this.isFolia()) {
-            for (Player player : Bukkit.getServer().getOnlinePlayers()) {
-                player.getScheduler().run(this, new Consumer() {
-                    @Override
-                    public void accept(Object ignored) {
-                        ProcessPlayerEvent event = new ProcessPlayerEvent(player);
-                        Events.fire(event);
-                    }
-                }, null);
-            }
-        } else {
-            Bukkit.getScheduler().runTask(this, () -> {
-                for (Player player : Bukkit.getServer().getOnlinePlayers()) {
-                    ProcessPlayerEvent event = new ProcessPlayerEvent(player);
-                    Events.fire(event);
-                }
-            });
+        for (Player player : Bukkit.getServer().getOnlinePlayers()) {
+            Schedulers.runLater(player, () -> Events.fire(new ProcessPlayerEvent(player)), 1);
         }
 
         ((SimpleFlagRegistry) WorldGuard.getInstance().getFlagRegistry()).setInitialized(true);
@@ -245,6 +240,45 @@ public class WorldGuardPlugin extends JavaPlugin {
         final Metrics metrics = new Metrics(this, BSTATS_PLUGIN_ID); // bStats plugin id
         if (platform.getGlobalStateManager().extraStats) {
             setupCustomCharts(metrics);
+        }
+    }
+
+    /**
+     * Take over the configuration and regions of WorldGuard on the first start.
+     */
+    private void migrateData() {
+        Path dataFolder = getDataFolder().toPath();
+        Path oldFolder = dataFolder.resolveSibling("WorldGuard");
+        try {
+            if (DataFolderMigration.migrate(oldFolder, dataFolder)) {
+                WorldGuard.logger.info("Copied the configuration and regions from " + oldFolder + " to " + dataFolder
+                        + ". The old folder is not used anymore and was kept as a backup.");
+            }
+        } catch (IOException e) {
+            // Going on would start with an empty configuration and no regions
+            throw new UncheckedIOException("Failed to copy the WorldGuard data from " + oldFolder + " to " + dataFolder
+                    + ". ShyamGuard can't start and nothing is protected until this is fixed!", e);
+        }
+    }
+
+    /**
+     * Keep commands such as /worldguard:rg working, which are named after the plugin.
+     */
+    private void registerOldCommandNames() {
+        if (!PaperLib.isPaper()) {
+            return;
+        }
+
+        Map<String, Command> commands = getServer().getCommandMap().getKnownCommands();
+        String prefix = getName().toLowerCase(Locale.ROOT) + ":";
+        for (Map.Entry<String, Command> entry : List.copyOf(commands.entrySet())) {
+            if (entry.getKey().startsWith(prefix)) {
+                String oldName = "worldguard:" + entry.getKey().substring(prefix.length());
+                // Not putIfAbsent(), which has no effect on Paper's map
+                if (!commands.containsKey(oldName)) {
+                    commands.put(oldName, entry.getValue());
+                }
+            }
         }
     }
 
@@ -510,7 +544,7 @@ public class WorldGuardPlugin extends JavaPlugin {
      * Configure WorldGuard's loggers.
      */
     private void configureLogger() {
-        RecordMessagePrefixer.register(Logger.getLogger("com.sk89q.worldguard"), "[WorldGuard] ");
+        RecordMessagePrefixer.register(Logger.getLogger("com.sk89q.worldguard"), "[ShyamGuard] ");
     }
 
     /**

@@ -45,6 +45,7 @@ import com.sk89q.worldguard.bukkit.util.Entities;
 import com.sk89q.worldguard.bukkit.util.Events;
 import com.sk89q.worldguard.bukkit.util.Materials;
 import com.sk89q.worldguard.bukkit.util.PaperInterop;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import com.sk89q.worldguard.config.WorldConfiguration;
 import com.sk89q.worldguard.protection.flags.Flags;
 import io.papermc.lib.PaperLib;
@@ -866,11 +867,16 @@ public class EventAbstractionListener extends AbstractListener {
 
             // Give the player back his or her XP bottle
             ProjectileSource shooter = event.getEntity().getShooter();
-            if (shooter instanceof Player) {
-                Player player = (Player) shooter;
-                if (player.getGameMode() != GameMode.CREATIVE) {
-                    player.getInventory().addItem(new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
-                }
+            if (shooter instanceof Player player) {
+                // The bottle can land in a different region than the player is in on Folia
+                Schedulers.run(player, () -> {
+                    if (player.getGameMode() != GameMode.CREATIVE) {
+                        for (ItemStack leftover : player.getInventory()
+                                .addItem(new ItemStack(Material.EXPERIENCE_BOTTLE, 1)).values()) {
+                            player.getWorld().dropItem(player.getLocation(), leftover);
+                        }
+                    }
+                });
             }
         }
     }
@@ -1083,7 +1089,13 @@ public class EventAbstractionListener extends AbstractListener {
             }
 
             if (event.isCancelled() && causeHolder instanceof Hopper hopper && wcfg.breakDeniedHoppers) {
-                Runnable task = () -> hopper.getBlock().breakNaturally();
+                Runnable task = () -> {
+                    Block block = hopper.getBlock();
+                    // It can be gone, or be something else, by the time this runs
+                    if (block.getType() == Material.HOPPER) {
+                        block.breakNaturally();
+                    }
+                };
 
                 if (WorldGuardPlugin.inst().isFolia()) {
                     Bukkit.getRegionScheduler().run(getPlugin(), hopper.getLocation(), new Consumer() {

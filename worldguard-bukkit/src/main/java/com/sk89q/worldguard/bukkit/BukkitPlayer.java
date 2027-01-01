@@ -25,6 +25,7 @@ import com.sk89q.worldedit.world.weather.WeatherType;
 import com.sk89q.worldedit.world.weather.WeatherTypes;
 import com.sk89q.worldguard.LocalPlayer;
 import com.sk89q.worldguard.WorldGuard;
+import com.sk89q.worldguard.bukkit.listener.FoliaTeleportListener;
 import com.sk89q.worldguard.bukkit.util.PaperInterop;
 import com.sk89q.worldguard.util.MessagingUtil;
 import io.papermc.lib.PaperLib;
@@ -189,6 +190,12 @@ public class BukkitPlayer extends com.sk89q.worldedit.bukkit.BukkitPlayer implem
 
     @Override
     public void teleport(Location location, String successMessage, String failMessage) {
+        boolean folia = plugin.isFolia();
+        if (folia && !FoliaTeleportListener.testTeleport(this, location)) {
+            printError(failMessage);
+            return;
+        }
+
         PaperInterop.teleportAsync(getPlayer(), BukkitAdapter.adapt(location))
                 .thenApply(success -> {
                     if (success) {
@@ -197,6 +204,10 @@ public class BukkitPlayer extends com.sk89q.worldedit.bukkit.BukkitPlayer implem
                             MessagingUtil.sendStringToChat(this, successMessage);
                         }
                     } else {
+                        if (folia) {
+                            // The session was already told about the move
+                            WorldGuard.getInstance().getPlatform().getSessionManager().resetState(this);
+                        }
                         printError(failMessage);
                     }
                     return success;

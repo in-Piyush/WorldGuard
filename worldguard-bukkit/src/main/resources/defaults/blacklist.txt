@@ -1,5 +1,5 @@
 #
-# WorldGuard blacklist
+# ShyamGuard blacklist
 #
 # The blacklist lets you block actions, blocks, and items from being used.
 # You choose a set of "items to affect" and a list of "actions to perform."

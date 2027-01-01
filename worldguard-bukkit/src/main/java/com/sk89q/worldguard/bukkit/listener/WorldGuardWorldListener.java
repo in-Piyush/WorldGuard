@@ -22,6 +22,7 @@ package com.sk89q.worldguard.bukkit.listener;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import com.sk89q.worldguard.config.ConfigurationManager;
 import com.sk89q.worldguard.config.WorldConfiguration;
 import com.sk89q.worldguard.util.Entities;
@@ -76,6 +77,11 @@ public class WorldGuardWorldListener extends AbstractListener {
      * @param world The specified world
      */
     public void initWorld(World world) {
+        // Weather belongs to the global region on Folia
+        Schedulers.runGlobal(() -> applyWeather(world));
+    }
+
+    private static void applyWeather(World world) {
         WorldConfiguration wcfg = getWorldConfig(world);
         if (wcfg.alwaysRaining && !wcfg.disableWeather) {
             world.setStorm(true);

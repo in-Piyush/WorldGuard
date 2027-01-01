@@ -43,9 +43,9 @@ import com.sk89q.worldguard.session.handler.WeatherLockFlag;
 import javax.annotation.Nullable;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiPredicate;
 import java.util.logging.Level;
 
@@ -67,10 +67,10 @@ public abstract class AbstractSessionManager implements SessionManager {
             .expireAfterAccess(Duration.ofMinutes(SESSION_LIFETIME))
             .build();
 
-    private boolean hasCustom = false;
-    private final List<Handler.Factory<? extends Handler>> handlers = new LinkedList<>();
+    private volatile boolean hasCustom = false;
+    private final List<Handler.Factory<? extends Handler>> handlers = new CopyOnWriteArrayList<>();
 
-    private static final List<Handler.Factory<? extends Handler>> defaultHandlers = new LinkedList<>();
+    private static final List<Handler.Factory<? extends Handler>> defaultHandlers = new CopyOnWriteArrayList<>();
 
     static {
         Handler.Factory<?>[] factories = {
@@ -102,7 +102,7 @@ public abstract class AbstractSessionManager implements SessionManager {
     }
 
     @Override
-    public boolean registerHandler(Handler.Factory<? extends Handler> factory, @Nullable Handler.Factory<? extends Handler> after) {
+    public synchronized boolean registerHandler(Handler.Factory<? extends Handler> factory, @Nullable Handler.Factory<? extends Handler> after) {
         if (factory == null) return false;
         WorldGuard.logger.log(Level.INFO, "Registering session handler "
                 + factory.getClass().getEnclosingClass().getName());
@@ -121,8 +121,8 @@ public abstract class AbstractSessionManager implements SessionManager {
     @Override
     public boolean unregisterHandler(Handler.Factory<? extends Handler> factory) {
         if (defaultHandlers.contains(factory)) {
-            WorldGuard.logger.log(Level.WARNING, "Someone is unregistering a default WorldGuard handler: "
-                    + factory.getClass().getEnclosingClass().getName() + ". This may cause parts of WorldGuard to stop functioning");
+            WorldGuard.logger.log(Level.WARNING, "Someone is unregistering a default ShyamGuard handler: "
+                    + factory.getClass().getEnclosingClass().getName() + ". This may cause parts of ShyamGuard to stop functioning");
         } else {
             WorldGuard.logger.log(Level.INFO, "Unregistering session handler "
                     + factory.getClass().getEnclosingClass().getName());
@@ -179,8 +179,7 @@ public abstract class AbstractSessionManager implements SessionManager {
     public Session get(LocalPlayer player) {
         Session session = sessions.getIfPresent(player.getUniqueId());
         if (session == null) {
-            session = new Session(this);
-            sessions.put(player.getUniqueId(), session);
+            session = sessions.asMap().computeIfAbsent(player.getUniqueId(), id -> new Session(this));
         }
         session.ensureInitialized(player, this::initializeSession);
         return session;

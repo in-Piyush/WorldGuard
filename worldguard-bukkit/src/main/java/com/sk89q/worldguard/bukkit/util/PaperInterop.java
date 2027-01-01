@@ -19,6 +19,7 @@
 
 package com.sk89q.worldguard.bukkit.util;
 
+import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import io.papermc.lib.PaperLib;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -56,6 +57,10 @@ public class PaperInterop {
 
     public static CompletableFuture<Boolean> teleportAsync(@Nonnull Entity entity, @Nonnull Location location) {
         if (PaperLib.isPaper()) {
+            // Folia refuses to teleport passengers, while Paper dismounts them first
+            if (WorldGuardPlugin.inst().isFolia() && Schedulers.isOwned(entity)) {
+                entity.leaveVehicle();
+            }
             return entity.teleportAsync(location);
         }
 

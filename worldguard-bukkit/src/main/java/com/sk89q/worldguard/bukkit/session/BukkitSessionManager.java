@@ -26,6 +26,7 @@ import com.sk89q.worldguard.bukkit.BukkitPlayer;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import com.sk89q.worldguard.bukkit.event.player.ProcessPlayerEvent;
 import com.sk89q.worldguard.bukkit.util.Entities;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import com.sk89q.worldguard.session.AbstractSessionManager;
 import com.sk89q.worldguard.session.Session;
 import org.bukkit.Bukkit;
@@ -33,7 +34,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
-import java.util.function.Consumer;
+import java.util.logging.Level;
 
 
 /**
@@ -47,26 +48,24 @@ public class BukkitSessionManager extends AbstractSessionManager implements Runn
      * "last position," "last state," etc. information for all players.
      */
     @Override
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public void resetAllStates() {
         for (Player player : Bukkit.getServer().getOnlinePlayers()) {
-            Runnable task = () -> {
+            Schedulers.run(player, () -> {
                 BukkitPlayer bukkitPlayer = new BukkitPlayer(WorldGuardPlugin.inst(), player);
                 Session session = getIfPresent(bukkitPlayer);
                 if (session != null) {
                     session.resetState(bukkitPlayer);
                 }
-            };
-            if (WorldGuardPlugin.inst().isFolia()) {
-                player.getScheduler().run(WorldGuardPlugin.inst(), new Consumer() {
-                    @Override
-                    public void accept(Object ignored) {
-                        task.run();
-                    }
-                }, null);
-            } else {
-                task.run();
-            }
+            });
+        }
+    }
+
+    @Override
+    public void resetState(LocalPlayer player) {
+        if (player instanceof BukkitPlayer bukkitPlayer) {
+            Schedulers.run(bukkitPlayer.getPlayer(), () -> super.resetState(player));
+        } else {
+            super.resetState(player);
         }
     }
 
@@ -83,23 +82,12 @@ public class BukkitSessionManager extends AbstractSessionManager implements Runn
     }
 
     @Override
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public void run() {
         for (Player player : Bukkit.getServer().getOnlinePlayers()) {
-            Runnable task = () -> {
+            Schedulers.run(player, () -> {
                 LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
                 get(localPlayer).tick(localPlayer);
-            };
-            if (WorldGuardPlugin.inst().isFolia()) {
-                player.getScheduler().run(WorldGuardPlugin.inst(), new Consumer() {
-                    @Override
-                    public void accept(Object ignored) {
-                        task.run();
-                    }
-                }, null);
-            } else {
-                task.run();
-            }
+            });
         }
     }
 
@@ -119,8 +107,13 @@ public class BukkitSessionManager extends AbstractSessionManager implements Runn
 
     public void shutdown() {
         for (Player player : Bukkit.getServer().getOnlinePlayers()) {
-            LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
-            get(localPlayer).uninitialize(localPlayer);
+            try {
+                LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+                get(localPlayer).uninitialize(localPlayer);
+            } catch (RuntimeException e) {
+                // Region data is saved after this, so one broken player must not stop it
+                WorldGuard.logger.log(Level.WARNING, "Failed to end the session of " + player.getName(), e);
+            }
         }
     }
 }

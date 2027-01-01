@@ -33,6 +33,7 @@ import com.sk89q.worldguard.bukkit.event.debug.LoggingBlockBreakEvent;
 import com.sk89q.worldguard.bukkit.event.debug.LoggingBlockPlaceEvent;
 import com.sk89q.worldguard.bukkit.event.debug.LoggingEntityDamageByEntityEvent;
 import com.sk89q.worldguard.bukkit.event.debug.LoggingPlayerInteractEvent;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import com.sk89q.worldguard.bukkit.util.report.CancelReport;
 import com.sk89q.worldguard.internal.platform.DebugHandler;
 import org.bukkit.Bukkit;
@@ -107,6 +108,39 @@ public class BukkitDebugHandler implements DebugHandler {
         }
     }
 
+    @FunctionalInterface
+    private interface Simulation {
+        void run() throws CommandException;
+    }
+
+    /**
+     * Run a simulation on the thread that owns the player whose view is used.
+     *
+     * @param sender The message sender
+     * @param source The player to trace from
+     * @param target The player to simulate the event for
+     * @param simulation The simulation
+     * @throws CommandException Thrown by the simulation if it could be run immediately
+     */
+    private void simulate(Actor sender, Player source, Player target, Simulation simulation) throws CommandException {
+        if (Schedulers.isOwned(source)) {
+            if (!Schedulers.isOwned(target)) {
+                throw new CommandException(target.getName() + " is too far away from " + source.getName()
+                        + " to simulate this. Use -t to run the test from their viewpoint.");
+            }
+            simulation.run();
+            return;
+        }
+
+        Schedulers.run(source, () -> {
+            try {
+                simulate(sender, source, target, simulation);
+            } catch (CommandException e) {
+                sender.printError(e.getMessage());
+            }
+        }, () -> sender.printError(source.getName() + " is no longer online."));
+    }
+
     /**
      * Get the source of the test.
      *
@@ -145,6 +179,7 @@ public class BukkitDebugHandler implements DebugHandler {
         int i = 0;
         while (it.hasNext() && i < MAX_TRACE_DISTANCE) {
             Block block = it.next();
+            if (!Schedulers.isOwned(block.getWorld(), block.getX() >> 4, block.getZ() >> 4)) break;
             if (block.getType() != Material.AIR) {
                 return block;
             }
@@ -170,6 +205,7 @@ public class BukkitDebugHandler implements DebugHandler {
         int i = 0;
         while (it.hasNext() && i < MAX_TRACE_DISTANCE) {
             Block block = it.next();
+            if (!Schedulers.isOwned(block.getWorld(), block.getX() >> 4, block.getZ() >> 4)) break;
 
             // A very in-accurate and slow search
             Entity[] entities = block.getChunk().getEntities();
@@ -190,10 +226,12 @@ public class BukkitDebugHandler implements DebugHandler {
         CommandSender bukkitSender = plugin.unwrapActor(sender);
         Player bukkitTarget = BukkitAdapter.adapt(target);
 
-        Block block = traceBlock(bukkitSender, bukkitTarget, fromTarget);
-        sender.print(TextComponent.of("Testing BLOCK BREAK at ", TextColor.AQUA).append(TextComponent.of(block.toString(), TextColor.DARK_AQUA)));
-        LoggingBlockBreakEvent event = new LoggingBlockBreakEvent(block, bukkitTarget);
-        testEvent(bukkitSender, bukkitTarget, event, stackTraceMode);
+        simulate(sender, getSource(bukkitSender, bukkitTarget, fromTarget), bukkitTarget, () -> {
+            Block block = traceBlock(bukkitSender, bukkitTarget, fromTarget);
+            sender.print(TextComponent.of("Testing BLOCK BREAK at ", TextColor.AQUA).append(TextComponent.of(block.toString(), TextColor.DARK_AQUA)));
+            LoggingBlockBreakEvent event = new LoggingBlockBreakEvent(block, bukkitTarget);
+            testEvent(bukkitSender, bukkitTarget, event, stackTraceMode);
+        });
     }
 
     @Override
@@ -201,10 +239,12 @@ public class BukkitDebugHandler implements DebugHandler {
         CommandSender bukkitSender = plugin.unwrapActor(sender);
         Player bukkitTarget = BukkitAdapter.adapt(target);
 
-        Block block = traceBlock(bukkitSender, bukkitTarget, fromTarget);
-        sender.print(TextComponent.of("Testing BLOCK PLACE at ", TextColor.AQUA).append(TextComponent.of(block.toString(), TextColor.DARK_AQUA)));
-        LoggingBlockPlaceEvent event = new LoggingBlockPlaceEvent(block, block.getState(), block.getRelative(BlockFace.DOWN), bukkitTarget.getItemInHand(), bukkitTarget, true);
-        testEvent(bukkitSender, bukkitTarget, event, stackTraceMode);
+        simulate(sender, getSource(bukkitSender, bukkitTarget, fromTarget), bukkitTarget, () -> {
+            Block block = traceBlock(bukkitSender, bukkitTarget, fromTarget);
+            sender.print(TextComponent.of("Testing BLOCK PLACE at ", TextColor.AQUA).append(TextComponent.of(block.toString(), TextColor.DARK_AQUA)));
+            LoggingBlockPlaceEvent event = new LoggingBlockPlaceEvent(block, block.getState(), block.getRelative(BlockFace.DOWN), bukkitTarget.getItemInHand(), bukkitTarget, true);
+            testEvent(bukkitSender, bukkitTarget, event, stackTraceMode);
+        });
     }
 
     @Override
@@ -212,19 +252,24 @@ public class BukkitDebugHandler implements DebugHandler {
         CommandSender bukkitSender = plugin.unwrapActor(sender);
         Player bukkitTarget = BukkitAdapter.adapt(target);
 
-        Block block = traceBlock(bukkitSender, bukkitTarget, fromTarget);
-        sender.print(TextComponent.of("Testing BLOCK INTERACT at ", TextColor.AQUA).append(TextComponent.of(block.toString(), TextColor.DARK_AQUA)));
-        LoggingPlayerInteractEvent event = new LoggingPlayerInteractEvent(bukkitTarget, Action.RIGHT_CLICK_BLOCK, bukkitTarget.getItemInHand(), block, BlockFace.SOUTH);
-        testEvent(bukkitSender, bukkitTarget, event, stackTraceMode);
+        simulate(sender, getSource(bukkitSender, bukkitTarget, fromTarget), bukkitTarget, () -> {
+            Block block = traceBlock(bukkitSender, bukkitTarget, fromTarget);
+            sender.print(TextComponent.of("Testing BLOCK INTERACT at ", TextColor.AQUA).append(TextComponent.of(block.toString(), TextColor.DARK_AQUA)));
+            LoggingPlayerInteractEvent event = new LoggingPlayerInteractEvent(bukkitTarget, Action.RIGHT_CLICK_BLOCK, bukkitTarget.getItemInHand(), block, BlockFace.SOUTH);
+            testEvent(bukkitSender, bukkitTarget, event, stackTraceMode);
+        });
     }
 
     @Override
     public void testDamage(Actor sender, LocalPlayer target, boolean fromTarget, boolean stackTraceMode) throws CommandException {
         CommandSender bukkitSender = plugin.unwrapActor(sender);
         Player bukkitTarget = BukkitAdapter.adapt(target);
-        Entity entity = traceEntity(bukkitSender, bukkitTarget, fromTarget);
-        sender.print(TextComponent.of("Testing ENTITY DAMAGE at ", TextColor.AQUA).append(TextComponent.of(entity.toString(), TextColor.DARK_AQUA)));
-        LoggingEntityDamageByEntityEvent event = new LoggingEntityDamageByEntityEvent(bukkitTarget, entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 1);
-        testEvent(bukkitSender, bukkitTarget, event, stackTraceMode);
+
+        simulate(sender, getSource(bukkitSender, bukkitTarget, fromTarget), bukkitTarget, () -> {
+            Entity entity = traceEntity(bukkitSender, bukkitTarget, fromTarget);
+            sender.print(TextComponent.of("Testing ENTITY DAMAGE at ", TextColor.AQUA).append(TextComponent.of(entity.toString(), TextColor.DARK_AQUA)));
+            LoggingEntityDamageByEntityEvent event = new LoggingEntityDamageByEntityEvent(bukkitTarget, entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 1);
+            testEvent(bukkitSender, bukkitTarget, event, stackTraceMode);
+        });
     }
 }

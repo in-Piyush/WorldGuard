@@ -32,6 +32,8 @@ import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.session.Session;
 import com.sk89q.worldguard.session.handler.GodMode;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 public class GeneralCommands {
     private final WorldGuard worldGuard;
 
@@ -43,7 +45,8 @@ public class GeneralCommands {
             desc = "Enable godmode on a player", flags = "s", max = 1)
     public void god(CommandContext args, Actor sender) throws CommandException, AuthorizationException {
         Iterable<? extends LocalPlayer> targets = null;
-        boolean included = false;
+        // Only ever set by the sender's own task, which has run by the time the loop below ends
+        AtomicBoolean included = new AtomicBoolean();
         
         // Detect arguments based on the number of arguments provided
         if (args.argsLength() == 0) {
@@ -59,27 +62,29 @@ public class GeneralCommands {
         }
 
         for (LocalPlayer player : targets) {
-            Session session = WorldGuard.getInstance().getPlatform().getSessionManager().get(player);
+            worldGuard.getPlatform().runForPlayer(player, () -> {
+                Session session = WorldGuard.getInstance().getPlatform().getSessionManager().get(player);
 
-            if (GodMode.set(player, session, true)) {
-                player.setFireTicks(0);
+                if (GodMode.set(player, session, true)) {
+                    player.setFireTicks(0);
 
-                // Tell the user
-                if (player.equals(sender)) {
-                    player.print("God mode enabled! Use /ungod to disable.");
+                    // Tell the user
+                    if (player.equals(sender)) {
+                        player.print("God mode enabled! Use /ungod to disable.");
 
-                    // Keep track of this
-                    included = true;
-                } else if (!args.hasFlag('s')) {
-                    player.print("God enabled by " + sender.getDisplayName() + ".");
+                        // Keep track of this
+                        included.set(true);
+                    } else if (!args.hasFlag('s')) {
+                        player.print("God enabled by " + sender.getDisplayName() + ".");
 
+                    }
                 }
-            }
+            });
         }
         
         // The player didn't receive any items, then we need to send the
         // user a message so s/he know that something is indeed working
-        if (!included) {
+        if (!included.get()) {
             sender.print("Players now have god mode.");
         }
     }
@@ -88,7 +93,8 @@ public class GeneralCommands {
             desc = "Disable godmode on a player", flags = "s", max = 1)
     public void ungod(CommandContext args, Actor sender) throws CommandException, AuthorizationException {
         Iterable<? extends LocalPlayer> targets;
-        boolean included = false;
+        // Only ever set by the sender's own task, which has run by the time the loop below ends
+        AtomicBoolean included = new AtomicBoolean();
         
         // Detect arguments based on the number of arguments provided
         if (args.argsLength() == 0) {
@@ -104,25 +110,27 @@ public class GeneralCommands {
         }
 
         for (LocalPlayer player : targets) {
-            Session session = WorldGuard.getInstance().getPlatform().getSessionManager().get(player);
+            worldGuard.getPlatform().runForPlayer(player, () -> {
+                Session session = WorldGuard.getInstance().getPlatform().getSessionManager().get(player);
 
-            if (GodMode.set(player, session, false)) {
-                // Tell the user
-                if (player.equals(sender)) {
-                    player.print("God mode disabled!");
+                if (GodMode.set(player, session, false)) {
+                    // Tell the user
+                    if (player.equals(sender)) {
+                        player.print("God mode disabled!");
 
-                    // Keep track of this
-                    included = true;
-                } else if (!args.hasFlag('s')) {
-                    player.print("God disabled by " + sender.getDisplayName() + ".");
+                        // Keep track of this
+                        included.set(true);
+                    } else if (!args.hasFlag('s')) {
+                        player.print("God disabled by " + sender.getDisplayName() + ".");
 
+                    }
                 }
-            }
+            });
         }
         
         // The player didn't receive any items, then we need to send the
         // user a message so s/he know that something is indeed working
-        if (!included) {
+        if (!included.get()) {
             sender.print("Players no longer have god mode.");
         }
     }
@@ -131,7 +139,8 @@ public class GeneralCommands {
     public void heal(CommandContext args, Actor sender) throws CommandException, AuthorizationException {
 
         Iterable<? extends LocalPlayer> targets = null;
-        boolean included = false;
+        // Only ever set by the sender's own task, which has run by the time the loop below ends
+        AtomicBoolean included = new AtomicBoolean();
         
         // Detect arguments based on the number of arguments provided
         if (args.argsLength() == 0) {
@@ -147,26 +156,28 @@ public class GeneralCommands {
         }
 
         for (LocalPlayer player : targets) {
-            player.setHealth(player.getMaxHealth());
-            player.setFoodLevel(20);
-            player.setSaturation(20);
-            player.setExhaustion(0);
-            
-            // Tell the user
-            if (player.equals(sender)) {
-                player.print("Healed!");
-                
-                // Keep track of this
-                included = true;
-            } else if (!args.hasFlag('s')) {
-                player.print("Healed by " + sender.getDisplayName() + ".");
-                
-            }
+            worldGuard.getPlatform().runForPlayer(player, () -> {
+                player.setHealth(player.getMaxHealth());
+                player.setFoodLevel(20);
+                player.setSaturation(20);
+                player.setExhaustion(0);
+
+                // Tell the user
+                if (player.equals(sender)) {
+                    player.print("Healed!");
+
+                    // Keep track of this
+                    included.set(true);
+                } else if (!args.hasFlag('s')) {
+                    player.print("Healed by " + sender.getDisplayName() + ".");
+
+                }
+            });
         }
         
         // The player didn't receive any items, then we need to send the
         // user a message so s/he know that something is indeed working
-        if (!included) {
+        if (!included.get()) {
             sender.print("Players healed.");
         }
     }
@@ -175,7 +186,8 @@ public class GeneralCommands {
     public void slay(CommandContext args, Actor sender) throws CommandException, AuthorizationException {
         
         Iterable<? extends LocalPlayer> targets = Lists.newArrayList();
-        boolean included = false;
+        // Only ever set by the sender's own task, which has run by the time the loop below ends
+        AtomicBoolean included = new AtomicBoolean();
         
         // Detect arguments based on the number of arguments provided
         if (args.argsLength() == 0) {
@@ -191,23 +203,25 @@ public class GeneralCommands {
         }
 
         for (LocalPlayer player : targets) {
-            player.setHealth(0);
-            
-            // Tell the user
-            if (player.equals(sender)) {
-                player.print("Slain!");
-                
-                // Keep track of this
-                included = true;
-            } else if (!args.hasFlag('s')) {
-                player.print("Slain by " + sender.getDisplayName() + ".");
-                
-            }
+            worldGuard.getPlatform().runForPlayer(player, () -> {
+                player.setHealth(0);
+
+                // Tell the user
+                if (player.equals(sender)) {
+                    player.print("Slain!");
+
+                    // Keep track of this
+                    included.set(true);
+                } else if (!args.hasFlag('s')) {
+                    player.print("Slain by " + sender.getDisplayName() + ".");
+
+                }
+            });
         }
         
         // The player didn't receive any items, then we need to send the
         // user a message so s/he know that something is indeed working
-        if (!included) {
+        if (!included.get()) {
             sender.print("Players slain.");
         }
     }
@@ -223,9 +237,13 @@ public class GeneralCommands {
             sender.print("Compass reset to spawn.");
         } else {
             LocalPlayer target = worldGuard.getPlatform().getMatcher().matchSinglePlayer(sender, args.getString(0));
-            player.setCompassTarget(target.getLocation());
-            
-            sender.print("Compass repointed.");
+            worldGuard.getPlatform().runForPlayer(target, () -> {
+                Location location = target.getLocation();
+                worldGuard.getPlatform().runForPlayer(player, () -> {
+                    player.setCompassTarget(location);
+                    sender.print("Compass repointed.");
+                });
+            });
         }
     }
     

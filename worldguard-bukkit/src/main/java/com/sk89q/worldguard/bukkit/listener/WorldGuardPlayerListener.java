@@ -27,6 +27,7 @@ import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import com.sk89q.worldguard.bukkit.event.player.ProcessPlayerEvent;
 import com.sk89q.worldguard.bukkit.util.Events;
+import com.sk89q.worldguard.bukkit.util.Locations;
 import com.sk89q.worldguard.bukkit.util.Materials;
 import com.sk89q.worldguard.config.ConfigurationManager;
 import com.sk89q.worldguard.config.WorldConfiguration;
@@ -128,19 +129,11 @@ public class WorldGuardPlayerListener extends AbstractListener {
             player.sendMessage(ChatColor.YELLOW
                     + "Intensive server activity has been HALTED.");
 
-            int removed = 0;
-
-            for (Entity entity : world.getEntities()) {
-                if (Entities.isIntensiveEntity(BukkitAdapter.adapt(entity))) {
-                    entity.remove();
-                    removed++;
+            WorldGuard.getInstance().getPlatform().removeIntensiveEntities(BukkitAdapter.adapt(world), removed -> {
+                if (removed > 10) {
+                    log.info("Halt-Act: " + removed + " entities (>10) auto-removed from " + world);
                 }
-            }
-
-            if (removed > 10) {
-                log.info("Halt-Act: " + removed + " entities (>10) auto-removed from "
-                        + player.getWorld());
-            }
+            });
         }
 
         if (wcfg.fireSpreadDisableToggle) {
@@ -209,7 +202,7 @@ public class WorldGuardPlayerListener extends AbstractListener {
                             (hostname.equals(hostKey + "\u0000FML\u0000") || hostname.equals(hostKey + "\u0000FML2\u0000")))) {
                 event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
                         "You did not join with the valid host key!");
-                log.warning("WorldGuard host key check: " +
+                log.warning("ShyamGuard host key check: " +
                         event.getName() + " joined with '" + hostname +
                         "' but '" + hostKey + "' was expected. Kicked!");
                 return;
@@ -278,7 +271,7 @@ public class WorldGuardPlayerListener extends AbstractListener {
 
             if (item != null && item.getType().getKey().toString().equals(wcfg.regionWand) && getPlugin().hasPermission(player, "worldguard.region.wand")) {
                 ApplicableRegionSet set = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery()
-                        .getApplicableRegions(BukkitAdapter.adapt(block.getLocation()), RegionQuery.QueryOption.SORT);
+                        .getApplicableRegions(Locations.adapt(block.getLocation()), RegionQuery.QueryOption.SORT);
                 if (set.size() > 0) {
                     player.sendMessage(ChatColor.YELLOW + "Can you build? " + (set.testState(localPlayer, Flags.BUILD) ? "Yes" : "No"));
 
@@ -292,7 +285,7 @@ public class WorldGuardPlayerListener extends AbstractListener {
 
                     localPlayer.print("Applicable regions: " + str);
                 } else {
-                    localPlayer.print("WorldGuard: No defined regions here!");
+                    localPlayer.print("ShyamGuard: No defined regions here!");
                 }
 
                 event.setUseItemInHand(Event.Result.DENY);
@@ -379,7 +372,7 @@ public class WorldGuardPlayerListener extends AbstractListener {
 
         if (wcfg.useRegions && cfg.usePlayerTeleports) {
             RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
-            ApplicableRegionSet set = query.getApplicableRegions(BukkitAdapter.adapt(event.getTo()));
+            ApplicableRegionSet set = query.getApplicableRegions(Locations.adapt(event.getTo()));
             ApplicableRegionSet setFrom = query.getApplicableRegions(BukkitAdapter.adapt(event.getFrom()));
 
             if (event.getCause() == TeleportCause.ENDER_PEARL) {
@@ -422,7 +415,7 @@ public class WorldGuardPlayerListener extends AbstractListener {
                 }
             }
             if (null != WorldGuard.getInstance().getPlatform().getSessionManager().get(localPlayer)
-                    .testMoveTo(localPlayer, BukkitAdapter.adapt(event.getTo()), MoveType.TELEPORT)) {
+                    .testMoveTo(localPlayer, Locations.adapt(event.getTo()), MoveType.TELEPORT)) {
                 event.setCancelled(true);
                 return;
             }

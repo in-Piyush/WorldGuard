@@ -29,8 +29,10 @@ import com.sk89q.worldedit.world.gamemode.GameMode;
 import com.sk89q.worldedit.world.gamemode.GameModes;
 import com.sk89q.worldguard.LocalPlayer;
 import com.sk89q.worldguard.WorldGuard;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
+import com.sk89q.worldguard.util.Entities;
 import com.sk89q.worldguard.util.profile.resolver.PaperPlayerService;
 import com.sk89q.worldguard.bukkit.protection.events.flags.FlagContextCreateEvent;
 import com.sk89q.worldguard.bukkit.session.BukkitSessionManager;
@@ -55,15 +57,20 @@ import com.sk89q.worldguard.util.profile.resolver.HttpRepositoryService;
 import com.sk89q.worldguard.util.profile.resolver.ProfileService;
 import io.papermc.lib.PaperLib;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.permissions.Permissible;
 
 import javax.annotation.Nullable;
+import java.lang.management.ThreadInfo;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public class BukkitWorldGuardPlatform implements WorldGuardPlatform {
@@ -171,6 +178,60 @@ public class BukkitWorldGuardPlatform implements WorldGuardPlatform {
         return WorldGuardPlugin.inst().getDataFolder().toPath();
     }
 
+    @Override
+    public void runForPlayer(LocalPlayer player, Runnable task) {
+        if (player instanceof BukkitPlayer bukkitPlayer) {
+            Schedulers.run(bukkitPlayer.getPlayer(), task);
+        } else {
+            task.run();
+        }
+    }
+
+    @Override
+    public Predicate<ThreadInfo> getTickThreadFilter() {
+        if (WorldGuardPlugin.inst().isFolia()) {
+            // One pool ticks every region, and a region can move between its threads
+            String name = Thread.currentThread().getName();
+            String pool = name.replaceFirst("\\d+$", "");
+            if (!pool.equals(name)) {
+                return thread -> thread.getThreadName().startsWith(pool);
+            }
+        }
+        return WorldGuardPlatform.super.getTickThreadFilter();
+    }
+
+    @Override
+    public void removeIntensiveEntities(World world, IntConsumer callback) {
+        if (!WorldGuardPlugin.inst().isFolia()) {
+            WorldGuardPlatform.super.removeIntensiveEntities(world, callback);
+            return;
+        }
+
+        // Each entity has to be checked and removed by the region it is in
+        AtomicInteger removed = new AtomicInteger();
+        AtomicInteger pending = new AtomicInteger(1);
+        Runnable finish = () -> {
+            if (pending.decrementAndGet() == 0) {
+                callback.accept(removed.get());
+            }
+        };
+        for (Entity entity : BukkitAdapter.adapt(world).getEntities()) {
+            if (entity instanceof Player) continue;
+            pending.incrementAndGet();
+            Schedulers.run(entity, () -> {
+                try {
+                    if (Entities.isIntensiveEntity(BukkitAdapter.adapt(entity))) {
+                        entity.remove();
+                        removed.incrementAndGet();
+                    }
+                } finally {
+                    finish.run();
+                }
+            }, finish);
+        }
+        finish.run();
+    }
+
     @SuppressWarnings("removal")
     @Override
     public void stackPlayerInventory(LocalPlayer localPlayer) {
@@ -213,6 +274,7 @@ public class BukkitWorldGuardPlatform implements WorldGuardPlatform {
                         if (item2.getAmount() > needed) {
                             item.setAmount(max);
                             item2.setAmount(item2.getAmount() - needed);
+                            affected++;
                             break;
                             // This stack will
                         } else {

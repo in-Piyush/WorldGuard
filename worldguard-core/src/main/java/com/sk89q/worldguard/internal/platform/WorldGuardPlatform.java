@@ -19,6 +19,7 @@
 
 package com.sk89q.worldguard.internal.platform;
 
+import com.sk89q.worldedit.entity.Entity;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import com.sk89q.worldedit.util.report.ReportList;
 import com.sk89q.worldedit.world.World;
@@ -29,11 +30,16 @@ import com.sk89q.worldguard.protection.flags.FlagContext;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import com.sk89q.worldguard.protection.regions.RegionContainer;
 import com.sk89q.worldguard.session.SessionManager;
+import com.sk89q.worldguard.util.Entities;
 import com.sk89q.worldguard.util.profile.cache.ProfileCache;
 import com.sk89q.worldguard.util.profile.resolver.ProfileService;
+import com.sk89q.worldguard.util.profiler.ThreadIdFilter;
 
 import javax.annotation.Nullable;
+import java.lang.management.ThreadInfo;
 import java.nio.file.Path;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
 /**
  * A platform for implementing.
@@ -159,6 +165,49 @@ public interface WorldGuardPlatform {
      * Internal use.
      */
     ProfileService createProfileService(ProfileCache profileCache);
+
+    /**
+     * Run a task that reads or changes a player on the thread that owns that player.
+     *
+     * <p>The task runs before this returns unless the platform ticks players on several threads and
+     * the player belongs to another one. Players are always owned by the thread running their own
+     * commands.</p>
+     *
+     * @param player the player
+     * @param task the task
+     */
+    default void runForPlayer(LocalPlayer player, Runnable task) {
+        task.run();
+    }
+
+    /**
+     * Get a filter that matches the threads the server ticks on. Called from one of them.
+     *
+     * @return the filter
+     */
+    default Predicate<ThreadInfo> getTickThreadFilter() {
+        return new ThreadIdFilter(Thread.currentThread().threadId());
+    }
+
+    /**
+     * Remove every loaded entity in a world that is removed by the halt activity mode.
+     *
+     * <p>The callback may run on another thread after this returns, see
+     * {@link #runForPlayer(LocalPlayer, Runnable)}.</p>
+     *
+     * @param world the world
+     * @param callback receives the number of removed entities
+     */
+    default void removeIntensiveEntities(World world, IntConsumer callback) {
+        int removed = 0;
+        for (Entity entity : world.getEntities()) {
+            if (Entities.isIntensiveEntity(entity)) {
+                entity.remove();
+                removed++;
+            }
+        }
+        callback.accept(removed);
+    }
 
     /**
      * Get a region that encompasses the Vanilla spawn protection for the given world, if applicable.

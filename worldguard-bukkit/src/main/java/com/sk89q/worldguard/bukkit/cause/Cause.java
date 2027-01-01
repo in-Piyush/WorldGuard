@@ -25,6 +25,7 @@ import com.sk89q.worldguard.bukkit.BukkitWorldConfiguration;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import com.sk89q.worldguard.bukkit.internal.WGMetadata;
 import com.sk89q.worldguard.bukkit.util.Entities;
+import com.sk89q.worldguard.bukkit.util.Schedulers;
 import io.papermc.lib.PaperLib;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -109,6 +110,11 @@ public final class Cause {
         Object object = getRootCause();
 
         if (object == null) {
+            return false;
+        }
+
+        if (object instanceof Entity entity && !isAccessible(entity)) {
+            // it can't be asked where it came from or who owns it
             return false;
         }
 
@@ -273,6 +279,14 @@ public final class Cause {
     /**
      * Builds causes.
      */
+    /**
+     * Entities in a cause can be in another region than the event on Folia, such as whoever fired a
+     * long shot. Players can be read from any thread there, other entities can't.
+     */
+    private static boolean isAccessible(Entity entity) {
+        return entity instanceof Player || Schedulers.isOwned(entity);
+    }
+
     private static final class Builder {
         private final List<Object> causes;
         private final Set<Object> seen = Sets.newHashSet();
@@ -293,7 +307,11 @@ public final class Cause {
 
                 seen.add(o);
 
-                if (o instanceof TNTPrimed) {
+                if (o instanceof Entity entity && !isAccessible(entity)) {
+                    // Only what the entity is can be told, not what is behind it
+                    indirect |= o instanceof AreaEffectCloud || o instanceof Creature || o instanceof Tameable
+                            || o instanceof LightningStrike || o instanceof FallingBlock;
+                } else if (o instanceof TNTPrimed) {
                     addAll(((TNTPrimed) o).getSource());
                 } else if (o instanceof Projectile) {
                     ProjectileSource shooter = ((Projectile) o).getShooter();
@@ -332,16 +350,10 @@ public final class Cause {
                     }
                 } else if (o instanceof Creeper c) {
                     indirect = true;
-                    if (!WorldGuardPlugin.inst().isFolia()
-                            || Bukkit.isOwnedByCurrentRegion(c)) {
-                        addAll(c.getTarget(), c.getIgniter());
-                    }
+                    addAll(c.getTarget(), c.getIgniter());
                 } else if (o instanceof Creature c) {
                     indirect = true;
-                    if (!WorldGuardPlugin.inst().isFolia()
-                            || Bukkit.isOwnedByCurrentRegion(c)) {
-                        addAll(c.getTarget());
-                    }
+                    addAll(c.getTarget());
                 } else if (o instanceof BlockProjectileSource) {
                     addAll(((BlockProjectileSource) o).getBlock());
                 } else if (o instanceof LightningStrike && PaperLib.isPaper() &&

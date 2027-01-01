@@ -159,11 +159,11 @@ public class RegionResultSet extends AbstractRegionSet {
 
     @Override
     public Set<ProtectedRegion> getRegions() {
-        if (regionSet != null) {
-            return regionSet;
+        Set<ProtectedRegion> regions = regionSet;
+        if (regions == null) {
+            regionSet = regions = ImmutableSet.copyOf(applicable);
         }
-        regionSet = ImmutableSet.copyOf(applicable);
-        return regionSet;
+        return regions;
     }
 
     @Override

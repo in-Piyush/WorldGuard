@@ -70,6 +70,10 @@ public final class NormativeOrders {
     }
 
     public static List<ProtectedRegion> fromSet(Set<ProtectedRegion> regions) {
+        if (regions.size() <= 1) {
+            return Arrays.asList(regions.toArray(new ProtectedRegion[0]));
+        }
+
         List<ProtectedRegion> sorted = Arrays.asList(new ProtectedRegion[regions.size()]);
         sortInto(regions, sorted);
         return sorted;

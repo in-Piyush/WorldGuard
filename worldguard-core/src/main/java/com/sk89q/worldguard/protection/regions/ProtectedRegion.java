@@ -56,17 +56,17 @@ public abstract class ProtectedRegion implements ChangeTracked, Comparable<Prote
     public static final String GLOBAL_REGION = "__global__";
     private static final Pattern VALID_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_,'\\-\\+/]{1,}$");
 
-    protected BlockVector3 min;
-    protected BlockVector3 max;
+    protected volatile BlockVector3 min;
+    protected volatile BlockVector3 max;
 
     private final String id;
     private final boolean transientRegion;
-    private int priority = 0;
-    private ProtectedRegion parent;
-    private DefaultDomain owners = new DefaultDomain();
-    private DefaultDomain members = new DefaultDomain();
-    private ConcurrentMap<Flag<?>, Object> flags = new ConcurrentHashMap<>();
-    private boolean dirty = true;
+    private volatile int priority = 0;
+    private volatile ProtectedRegion parent;
+    private volatile DefaultDomain owners = new DefaultDomain();
+    private volatile DefaultDomain members = new DefaultDomain();
+    private volatile ConcurrentMap<Flag<?>, Object> flags = new ConcurrentHashMap<>();
+    private volatile boolean dirty = true;
 
     /**
      * Construct a new instance of this region.

@@ -49,7 +49,7 @@ public abstract class WorldConfiguration {
     public static final Logger log = Logger.getLogger(WorldConfiguration.class.getCanonicalName());
 
     public static final String CONFIG_HEADER = "#\r\n" +
-            "# WorldGuard's world configuration file\r\n" +
+            "# ShyamGuard's world configuration file\r\n" +
             "#\r\n" +
             "# This is a world configuration file. Anything placed into here will only\r\n" +
             "# affect this world. If you don't put anything in this file, then the\r\n" +
@@ -73,7 +73,7 @@ public abstract class WorldConfiguration {
     public boolean opPermissions;
     public boolean buildPermissions;
     public String buildPermissionDenyMessage = "";
-    public boolean fireSpreadDisableToggle;
+    public volatile boolean fireSpreadDisableToggle;
     public boolean itemDurability;
     public boolean disableExpDrops;
     public boolean blockPotionsAlways;

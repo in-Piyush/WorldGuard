@@ -122,8 +122,12 @@ public class RegionQuery {
             return PermissiveRegionSet.getInstance();
         }
 
-        RegionManager manager = WorldGuard.getInstance().getPlatform().getRegionContainer().get((World) location.getExtent());
+        RegionManager manager = WorldGuard.getInstance().getPlatform().getRegionContainer().get(world);
         if (manager != null) {
+            ApplicableRegionSet shared = manager.getSharedResult(location.toVector().toBlockPoint());
+            if (shared != null) {
+                return shared;
+            }
             return cache.queryContains(manager, location, option);
         } else {
             return FailedLoadRegionSet.getInstance();
@@ -161,9 +165,10 @@ public class RegionQuery {
             return testState(location, player, Flags.BUILD);
         }
 
+        ApplicableRegionSet regions = getApplicableRegions(location);
         return StateFlag.test(StateFlag.combine(
-                StateFlag.denyToNone(queryState(location, player, Flags.BUILD)),
-                queryState(location, player, flag)));
+                StateFlag.denyToNone(regions.queryState(player, Flags.BUILD)),
+                regions.queryState(player, flag)));
     }
 
     /**
@@ -197,9 +202,10 @@ public class RegionQuery {
             return testState(location, associable, Flags.BUILD);
         }
 
+        ApplicableRegionSet regions = getApplicableRegions(location);
         return StateFlag.test(StateFlag.combine(
-                StateFlag.denyToNone(queryState(location, associable, Flags.BUILD)),
-                queryState(location, associable, flag)));
+                StateFlag.denyToNone(regions.queryState(associable, Flags.BUILD)),
+                regions.queryState(associable, flag)));
     }
 
     /**
@@ -238,17 +244,18 @@ public class RegionQuery {
         if (mapFlag == null)
             return testBuild(location, associable, flag);
 
+        ApplicableRegionSet regions = getApplicableRegions(location);
         if (flag.length == 0) {
             return StateFlag.test(StateFlag.combine(
-                    StateFlag.denyToNone(queryState(location, associable, Flags.BUILD)),
-                    queryMapValue(location, associable, mapFlag, key, fallback)
+                    StateFlag.denyToNone(regions.queryState(associable, Flags.BUILD)),
+                    regions.queryMapValue(associable, mapFlag, key, fallback)
             ));
         }
 
         return StateFlag.test(StateFlag.combine(
-                StateFlag.denyToNone(queryState(location, associable, Flags.BUILD)),
-                queryMapValue(location, associable, mapFlag, key, fallback),
-                queryState(location, associable, flag)
+                StateFlag.denyToNone(regions.queryState(associable, Flags.BUILD)),
+                regions.queryMapValue(associable, mapFlag, key, fallback),
+                regions.queryState(associable, flag)
         ));
     }
 
@@ -537,8 +544,13 @@ public class RegionQuery {
                     return newCache;
                 } else {
                     // If c != null, we can assume that Option.NONE is present.
-                    cache.computeIfAbsent(QueryOption.SORT, k -> new RegionResultSet(cache.get(QueryOption.NONE).getRegions(), manager.getRegion("__global__")));
-                    return cache;
+                    if (cache.containsKey(QueryOption.SORT)) {
+                        return cache;
+                    }
+
+                    Map<QueryOption, ApplicableRegionSet> newCache = new EnumMap<>(cache);
+                    newCache.put(QueryOption.SORT, new RegionResultSet(cache.get(QueryOption.NONE).getRegions(), manager.getRegion("__global__")));
+                    return newCache;
                 }
             }
         },
@@ -554,6 +566,15 @@ public class RegionQuery {
                     Map<QueryOption, ApplicableRegionSet> newCache = new EnumMap<>(QueryOption.class);
                     ApplicableRegionSet noParResult = manager.getApplicableRegions(location.toVector().toBlockPoint(), QueryOption.NONE);
                     Set<ProtectedRegion> noParRegions = noParResult.getRegions();
+
+                    if (noParRegions.isEmpty() || noParRegions.size() == 1 && noParRegions.iterator().next().getParent() == null) {
+                        // There's nothing to sort and no parent to add
+                        newCache.put(QueryOption.NONE, noParResult);
+                        newCache.put(QueryOption.SORT, noParResult);
+                        newCache.put(QueryOption.COMPUTE_PARENTS, noParResult);
+                        return newCache;
+                    }
+
                     Set<ProtectedRegion> regions = new HashSet<>();
                     noParRegions.forEach(new RegionCollectionConsumer(regions, true)::apply);
                     ApplicableRegionSet result = new RegionResultSet(regions, manager.getRegion("__global__"));
@@ -569,33 +590,34 @@ public class RegionQuery {
                     return newCache;
                 }
 
-                cache.computeIfAbsent(QueryOption.COMPUTE_PARENTS, k -> {
-                    Set<ProtectedRegion> regions = new HashSet<>();
-                    ApplicableRegionSet result = cache.get(QueryOption.SORT);
-                    boolean sorted = true;
+                if (cache.containsKey(QueryOption.COMPUTE_PARENTS)) {
+                    return cache;
+                }
 
-                    if (result == null) {
-                        // If c != null, we can assume that Option.NONE is present.
-                        result = cache.get(QueryOption.NONE);
-                        sorted = false;
-                    }
+                Map<QueryOption, ApplicableRegionSet> newCache = new EnumMap<>(cache);
+                Set<ProtectedRegion> regions = new HashSet<>();
+                ApplicableRegionSet result = cache.get(QueryOption.SORT);
+                boolean sorted = true;
 
-                    Set<ProtectedRegion> noParRegions = result.getRegions();
-                    noParRegions.forEach(new RegionCollectionConsumer(regions, true)::apply);
+                if (result == null) {
+                    // If c != null, we can assume that Option.NONE is present.
+                    result = cache.get(QueryOption.NONE);
+                    sorted = false;
+                }
 
-                    if (sorted && regions.size() == noParRegions.size()) {
-                        return result;
-                    }
+                Set<ProtectedRegion> noParRegions = result.getRegions();
+                noParRegions.forEach(new RegionCollectionConsumer(regions, true)::apply);
 
+                if (!sorted || regions.size() != noParRegions.size()) {
                     result = new RegionResultSet(regions, manager.getRegion("__global__"));
 
                     if (regions.size() == noParRegions.size()) {
-                        cache.put(QueryOption.SORT, result);
+                        newCache.put(QueryOption.SORT, result);
                     }
+                }
 
-                    return result;
-                });
-                return cache;
+                newCache.put(QueryOption.COMPUTE_PARENTS, result);
+                return newCache;
             }
         };
 
