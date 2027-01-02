@@ -32,7 +32,9 @@ import com.sk89q.worldguard.session.Session;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.util.logging.Level;
 
@@ -81,11 +83,16 @@ public class BukkitSessionManager extends AbstractSessionManager implements Runn
         }
     }
 
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        WorldGuardPlugin.inst().removeSharedPlayer(event.getPlayer());
+    }
+
     @Override
     public void run() {
         for (Player player : Bukkit.getServer().getOnlinePlayers()) {
             Schedulers.run(player, () -> {
-                LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+                LocalPlayer localPlayer = WorldGuardPlugin.inst().refreshSharedPlayer(player);
                 get(localPlayer).tick(localPlayer);
             });
         }

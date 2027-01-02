@@ -106,6 +106,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -118,9 +120,10 @@ public class WorldGuardPlugin extends JavaPlugin {
     private static WorldGuardPlugin inst;
     private static BukkitWorldGuardPlatform platform;
     private final CommandsManager<Actor> commands;
+    private final Map<UUID, BukkitPlayer> sharedPlayers = new ConcurrentHashMap<>();
     private PlayerMoveListener playerMoveListener;
 
-    private static final int BSTATS_PLUGIN_ID = 3283;
+    private static final int BSTATS_PLUGIN_ID = 36424;
 
     /**
      * Construct objects. Actual loading occurs when the plugin is enabled, so
@@ -142,6 +145,20 @@ public class WorldGuardPlugin extends JavaPlugin {
      */
     public static WorldGuardPlugin inst() {
         return inst;
+    }
+
+    /**
+     * Copies the old data already now, because add-ons put their own files into our data folder
+     * as soon as they load. Copying later would leave them with new files instead of the old ones.
+     */
+    @Override
+    public void onLoad() {
+        try {
+            migrateData();
+        } catch (UncheckedIOException e) {
+            // Tried again when enabling, which fails if it's still not possible
+            getLogger().log(Level.WARNING, "Failed to copy the WorldGuard data, trying again later", e);
+        }
     }
 
     /**
@@ -473,6 +490,47 @@ public class WorldGuardPlugin extends JavaPlugin {
      */
     public LocalPlayer wrapPlayer(Player player) {
         return new BukkitPlayer(this, player);
+    }
+
+    /**
+     * Get a LocalPlayer for handling an event, which is shared between events.
+     *
+     * <p>Wrapping a player can require several lookups, depending on the version
+     * of WorldEdit, and some events happen many times per tick.</p>
+     *
+     * @param player The player to wrap
+     * @return The wrapped player
+     */
+    public LocalPlayer getSharedPlayer(Player player) {
+        BukkitPlayer shared = sharedPlayers.get(player.getUniqueId());
+        return shared != null && shared.isWrapperOf(player) ? shared : wrapPlayer(player);
+    }
+
+    /**
+     * Create or refresh the shared LocalPlayer of an online player.
+     *
+     * @param player The player
+     * @return The wrapped player
+     */
+    public LocalPlayer refreshSharedPlayer(Player player) {
+        BukkitPlayer shared = sharedPlayers.get(player.getUniqueId());
+        if (shared == null || !shared.isWrapperOf(player)) {
+            shared = new BukkitPlayer(this, player);
+            sharedPlayers.put(player.getUniqueId(), shared);
+        } else {
+            // Other plugins can change it
+            shared.forgetName();
+        }
+        return shared;
+    }
+
+    /**
+     * Forget the shared LocalPlayer of a player who leaves.
+     *
+     * @param player The player
+     */
+    public void removeSharedPlayer(Player player) {
+        sharedPlayers.remove(player.getUniqueId());
     }
 
     /**

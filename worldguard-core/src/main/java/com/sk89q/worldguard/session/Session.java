@@ -19,6 +19,7 @@
 
 package com.sk89q.worldguard.session;
 
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.sk89q.worldedit.util.Location;
@@ -35,8 +36,10 @@ import com.sk89q.worldguard.session.handler.Handler;
 import com.sk89q.worldguard.util.Locations;
 
 import javax.annotation.Nullable;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
@@ -47,9 +50,30 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 public class Session {
 
+    /**
+     * Whether a type of handler does anything when it's ticked.
+     */
+    private static final ClassValue<Boolean> TICKS = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            try {
+                return type.getMethod("tick", LocalPlayer.class, ApplicableRegionSet.class).getDeclaringClass() != Handler.class;
+            } catch (ReflectiveOperationException | LinkageError e) {
+                return true;
+            }
+        }
+    };
+    private static final long ACCESS_PRECISION = TimeUnit.SECONDS.toNanos(1);
+
     private final SessionManager manager;
     private volatile boolean disableBypass;
     private final HashMap<Class<?>, Handler> handlers = Maps.newLinkedHashMap();
+    // The values of the map above, which are iterated for every move, hit and tick
+    private volatile Handler[] allHandlers = new Handler[0];
+    private volatile Handler[] tickingHandlers = new Handler[0];
+    private volatile long lastAccess = System.nanoTime();
+    @Nullable
+    private volatile CachedBypass cachedBypass;
     private volatile Location lastValid;
     private volatile Set<ProtectedRegion> lastRegionSet;
     private final AtomicBoolean needRefresh = new AtomicBoolean(false);
@@ -73,6 +97,9 @@ public class Session {
      */
     public void register(Handler handler) {
         handlers.put(handler.getClass(), handler);
+        Handler[] all = handlers.values().toArray(new Handler[0]);
+        allHandlers = all;
+        tickingHandlers = Arrays.stream(all).filter(h -> TICKS.get(h.getClass())).toArray(Handler[]::new);
     }
 
     /**
@@ -128,7 +155,7 @@ public class Session {
         }
 
 
-        for (Handler handler : handlers.values()) {
+        for (Handler handler : allHandlers) {
             handler.initialize(player, location, set);
         }
     }
@@ -163,7 +190,7 @@ public class Session {
         Location location = player.getLocation();
         ApplicableRegionSet set = query.getApplicableRegions(location);
 
-        for (Handler handler : handlers.values()) {
+        for (Handler handler : allHandlers) {
             handler.uninitialize(player, location, set);
         }
 
@@ -181,7 +208,7 @@ public class Session {
         Location location = player.getLocation();
         ApplicableRegionSet set = query.getApplicableRegions(location);
 
-        for (Handler handler : handlers.values()) {
+        for (Handler handler : tickingHandlers) {
             handler.tick(player, set);
         }
     }
@@ -205,7 +232,7 @@ public class Session {
     public boolean isInvincible(LocalPlayer player) {
         boolean invincible = false;
 
-        for (Handler handler : handlers.values()) {
+        for (Handler handler : allHandlers) {
             State state = handler.getInvincibility(player);
             if (state != null) {
                 switch (state) {
@@ -264,26 +291,67 @@ public class Session {
             RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
             ApplicableRegionSet toSet = query.getApplicableRegions(to);
 
-            for (Handler handler : handlers.values()) {
+            for (Handler handler : allHandlers) {
                 if (!handler.testMoveTo(player, lastValid, to, toSet, moveType) && moveType.isCancellable()) {
                     return lastValid;
                 }
             }
 
-            Set<ProtectedRegion> entered = Sets.difference(toSet.getRegions(), lastRegionSet);
-            Set<ProtectedRegion> exited = Sets.difference(lastRegionSet, toSet.getRegions());
+            Set<ProtectedRegion> lastRegions = lastRegionSet;
+            Set<ProtectedRegion> toRegions = toSet.getRegions();
+            Set<ProtectedRegion> entered;
+            Set<ProtectedRegion> exited;
+            if (toRegions == lastRegions || toRegions.equals(lastRegions)) {
+                // Most moves stay in the same regions, and most handlers check whether these are empty
+                entered = ImmutableSet.of();
+                exited = ImmutableSet.of();
+            } else {
+                entered = Sets.difference(toRegions, lastRegions);
+                exited = Sets.difference(lastRegions, toRegions);
+            }
 
-            for (Handler handler : handlers.values()) {
+            for (Handler handler : allHandlers) {
                 if (!handler.onCrossBoundary(player, lastValid, to, toSet, entered, exited, moveType) && moveType.isCancellable()) {
                     return lastValid;
                 }
             }
 
             lastValid = to;
-            lastRegionSet = toSet.getRegions();
+            lastRegionSet = toRegions;
         }
 
         return null;
+    }
+
+    /**
+     * Mark the session as used, unless it has not been used for too long.
+     *
+     * @param lifetime the time in nanoseconds after which an unused session expires
+     * @return false if the session has expired
+     */
+    boolean access(long lifetime) {
+        long now = System.nanoTime();
+        long unused = now - lastAccess;
+        if (unused > lifetime) {
+            return false;
+        }
+        if (unused > ACCESS_PRECISION) {
+            lastAccess = now;
+        }
+        return true;
+    }
+
+    boolean isExpired(long lifetime) {
+        return System.nanoTime() - lastAccess > lifetime;
+    }
+
+    @Nullable
+    CachedBypass getCachedBypass() {
+        return cachedBypass;
+    }
+
+    void setCachedBypass(CachedBypass cachedBypass) {
+        this.cachedBypass = cachedBypass;
     }
 
     /**
@@ -299,5 +367,11 @@ public class Session {
      */
     public void setBypassDisabled(boolean disabled) {
         disableBypass = disabled;
+    }
+
+    /**
+     * Whether the player can bypass protection in the world they were last tested in.
+     */
+    record CachedBypass(String worldName, boolean value, long testedAt) {
     }
 }

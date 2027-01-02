@@ -126,7 +126,7 @@ class AbstractListener implements Listener {
         if (!cause.isKnown()) {
             return Associables.constant(Association.NON_MEMBER);
         } else if (rootCause instanceof Player player && !Entities.isNPC(player)) {
-            return getPlugin().wrapPlayer(player);
+            return getPlugin().getSharedPlayer(player);
         } else if (rootCause instanceof OfflinePlayer offlinePlayer) {
             return getPlugin().wrapOfflinePlayer(offlinePlayer);
         } else if (rootCause instanceof Entity entity) {

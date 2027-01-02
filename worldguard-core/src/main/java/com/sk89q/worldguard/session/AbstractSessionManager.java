@@ -19,8 +19,6 @@
 
 package com.sk89q.worldguard.session;
 
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
 import com.sk89q.worldedit.world.World;
 import com.sk89q.worldguard.LocalPlayer;
 import com.sk89q.worldguard.WorldGuard;
@@ -41,11 +39,14 @@ import com.sk89q.worldguard.session.handler.WaterBreathing;
 import com.sk89q.worldguard.session.handler.WeatherLockFlag;
 
 import javax.annotation.Nullable;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiPredicate;
 import java.util.logging.Level;
 
@@ -58,14 +59,12 @@ public abstract class AbstractSessionManager implements SessionManager {
 
     private static final BiPredicate<World, LocalPlayer> BYPASS_PERMISSION_TEST = (world, player) -> player.hasPermission("worldguard.region.bypass." + world.getName());
 
-    private final Cache<BypassCacheKey, Boolean> bypassCache = CacheBuilder.newBuilder()
-            .maximumSize(1000)
-            .expireAfterWrite(Duration.ofSeconds(2))
-            .build();
+    private static final long BYPASS_LIFETIME_NANOS = TimeUnit.SECONDS.toNanos(2);
+    private static final long SESSION_LIFETIME_NANOS = TimeUnit.MINUTES.toNanos(SESSION_LIFETIME);
+    private static final long CLEANUP_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
 
-    private final Cache<UUID, Session> sessions = CacheBuilder.newBuilder()
-            .expireAfterAccess(Duration.ofMinutes(SESSION_LIFETIME))
-            .build();
+    private final ConcurrentMap<UUID, Session> sessions = new ConcurrentHashMap<>();
+    private final AtomicLong lastCleanup = new AtomicLong(System.nanoTime());
 
     private volatile boolean hasCustom = false;
     private final List<Handler.Factory<? extends Handler>> handlers = new CopyOnWriteArrayList<>();
@@ -141,14 +140,15 @@ public abstract class AbstractSessionManager implements SessionManager {
             return BYPASS_PERMISSION_TEST.test(world, player);
         }
 
-        var bypassCacheKey = new BypassCacheKey(world.getName(), player.getUniqueId());
-        Boolean bypass = bypassCache.getIfPresent(bypassCacheKey);
-        if (bypass == null) {
-            bypass = BYPASS_PERMISSION_TEST.test(world, player);
-            bypassCache.put(bypassCacheKey, bypass);
+        String worldName = world.getName();
+        long now = System.nanoTime();
+        Session.CachedBypass bypass = sess.getCachedBypass();
+        if (bypass == null || now - bypass.testedAt() >= BYPASS_LIFETIME_NANOS || !bypass.worldName().equals(worldName)) {
+            bypass = new Session.CachedBypass(worldName, BYPASS_PERMISSION_TEST.test(world, player), now);
+            sess.setCachedBypass(bypass);
         }
 
-        return bypass;
+        return bypass.value();
     }
 
     @Override
@@ -166,8 +166,26 @@ public abstract class AbstractSessionManager implements SessionManager {
         return getIfPresentInternal(player);
     }
 
+    @Nullable
+    private Session findSession(UUID id) {
+        Session session = sessions.get(id);
+        if (session != null && !session.access(SESSION_LIFETIME_NANOS)) {
+            sessions.remove(id, session);
+            return null;
+        }
+        return session;
+    }
+
+    private void removeExpiredSessions() {
+        long now = System.nanoTime();
+        long last = lastCleanup.get();
+        if (now - last > CLEANUP_INTERVAL_NANOS && lastCleanup.compareAndSet(last, now)) {
+            sessions.values().removeIf(session -> session.isExpired(SESSION_LIFETIME_NANOS));
+        }
+    }
+
     private Session getIfPresentInternal(LocalPlayer player) {
-        @Nullable Session session = sessions.getIfPresent(player.getUniqueId());
+        @Nullable Session session = findSession(player.getUniqueId());
         if (session != null) {
             session.ensureInitialized(player, this::initializeSession);
             return session;
@@ -177,9 +195,11 @@ public abstract class AbstractSessionManager implements SessionManager {
 
     @Override
     public Session get(LocalPlayer player) {
-        Session session = sessions.getIfPresent(player.getUniqueId());
+        UUID id = player.getUniqueId();
+        Session session = findSession(id);
         if (session == null) {
-            session = sessions.asMap().computeIfAbsent(player.getUniqueId(), id -> new Session(this));
+            removeExpiredSessions();
+            session = sessions.computeIfAbsent(id, key -> new Session(this));
         }
         session.ensureInitialized(player, this::initializeSession);
         return session;
@@ -195,8 +215,5 @@ public abstract class AbstractSessionManager implements SessionManager {
             session.register(factory.create(session));
         }
         session.initialize(player);
-    }
-
-    record BypassCacheKey(String worldName, UUID playerUUID) {
     }
 }

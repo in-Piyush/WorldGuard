@@ -69,7 +69,7 @@ public class ChestProtectionListener extends AbstractListener {
 
             event.filter(target -> {
                 if (wcfg.getChestProtection().isChest(BukkitAdapter.asBlockType(event.getEffectiveMaterial())) && wcfg.isChestProtected(Locations.adapt(target.getBlock().getLocation()),
-                        WorldGuardPlugin.inst().wrapPlayer(player))) {
+                        WorldGuardPlugin.inst().getSharedPlayer(player))) {
                     sendMessage(event, player, ChatColor.DARK_RED + "This spot is for a chest that you don't have permission for.");
                     return false;
                 }
@@ -91,7 +91,7 @@ public class ChestProtectionListener extends AbstractListener {
         }
 
         if (player != null) {
-            final LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+            final LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
             event.filter(target -> {
                 if (wcfg.isChestProtected(Locations.adapt(target.getBlock().getLocation()), localPlayer)) {
                     sendMessage(event, player, ChatColor.DARK_RED + "This chest is protected.");
@@ -117,7 +117,7 @@ public class ChestProtectionListener extends AbstractListener {
         }
 
         if (player != null) {
-            final LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+            final LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
             event.filter(target -> {
                 if (wcfg.isChestProtected(Locations.adapt(target.getBlock().getLocation()), localPlayer)) {
                     sendMessage(event, player, ChatColor.DARK_RED + "This chest is protected.");
@@ -138,7 +138,7 @@ public class ChestProtectionListener extends AbstractListener {
 
         if (wcfg.signChestProtection) {
             if ("[Lock]".equalsIgnoreCase(event.getLine(0))) {
-                if (wcfg.isChestProtectedPlacement(Locations.adapt(event.getBlock().getLocation()), WorldGuardPlugin.inst().wrapPlayer(player))) {
+                if (wcfg.isChestProtectedPlacement(Locations.adapt(event.getBlock().getLocation()), WorldGuardPlugin.inst().getSharedPlayer(player))) {
                     player.sendMessage(ChatColor.DARK_RED + "You do not own the adjacent chest.");
                     event.getBlock().breakNaturally();
                     event.setCancelled(true);

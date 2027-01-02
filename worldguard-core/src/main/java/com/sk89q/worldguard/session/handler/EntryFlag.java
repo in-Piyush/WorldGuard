@@ -50,9 +50,9 @@ public class EntryFlag extends Handler {
 
     @Override
     public boolean onCrossBoundary(LocalPlayer player, Location from, Location to, ApplicableRegionSet toSet, Set<ProtectedRegion> entered, Set<ProtectedRegion> exited, MoveType moveType) {
-        boolean allowed = toSet.testState(player, Flags.ENTRY);
-
-        if (!getSession().getManager().hasBypass(player, (World) to.getExtent()) && !allowed && moveType.isCancellable()) {
+        // Looking up permissions is slow, so it's done only if the player would be stopped
+        if (!toSet.testState(player, Flags.ENTRY) && moveType.isCancellable()
+                && !getSession().getManager().hasBypass(player, (World) to.getExtent())) {
             String message = toSet.queryValue(player, Flags.ENTRY_DENY_MESSAGE);
             long now = System.currentTimeMillis();
 

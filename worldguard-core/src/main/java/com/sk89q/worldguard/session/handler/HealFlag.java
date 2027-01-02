@@ -50,11 +50,14 @@ public class HealFlag extends Handler {
         long now = System.currentTimeMillis();
 
         Integer healAmount = set.queryValue(player, Flags.HEAL_AMOUNT);
+        if (healAmount == null || healAmount == 0) {
+            return;
+        }
         Integer healDelay = set.queryValue(player, Flags.HEAL_DELAY);
         Double minHealth = set.queryValue(player, Flags.MIN_HEAL);
         Double maxHealth = set.queryValue(player, Flags.MAX_HEAL);
 
-        if (healAmount == null || healDelay == null || healAmount == 0 || healDelay < 0) {
+        if (healDelay == null || healDelay < 0) {
             return;
         }
         if (healAmount < 0

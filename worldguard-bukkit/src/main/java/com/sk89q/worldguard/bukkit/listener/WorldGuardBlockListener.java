@@ -171,13 +171,13 @@ public class WorldGuardBlockListener extends AbstractListener {
         }
 
         if (wcfg.highFreqFlags && (isWater || blockFrom.getBlockData() instanceof Waterlogged)
-                && WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().queryState(BukkitAdapter.adapt(blockFrom.getLocation()), (RegionAssociable) null, Flags.WATER_FLOW) == StateFlag.State.DENY) {
+                && WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().queryState(Locations.adapt(blockFrom.getLocation()), (RegionAssociable) null, Flags.WATER_FLOW) == StateFlag.State.DENY) {
             event.setCancelled(true);
             return;
         }
 
         if (wcfg.highFreqFlags && isLava
-                && !StateFlag.test(WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().queryState(BukkitAdapter.adapt(blockFrom.getLocation()), (RegionAssociable) null, Flags.LAVA_FLOW))) {
+                && !StateFlag.test(WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().queryState(Locations.adapt(blockFrom.getLocation()), (RegionAssociable) null, Flags.LAVA_FLOW))) {
             event.setCancelled(true);
             return;
         }
@@ -360,6 +360,9 @@ public class WorldGuardBlockListener extends AbstractListener {
         }
 
         WorldConfiguration wcfg = getWorldConfig(event.getBlock().getWorld());
+        if (!wcfg.noPhysicsGravel && !wcfg.noPhysicsSand && !wcfg.allowPortalAnywhere && !wcfg.ropeLadders) {
+            return;
+        }
         final Material id = event.getBlock().getType();
 
         if (id == Material.GRAVEL && wcfg.noPhysicsGravel) {
@@ -661,7 +664,7 @@ public class WorldGuardBlockListener extends AbstractListener {
             }
 
             if (wcfg.useRegions && !StateFlag.test(WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery()
-                .queryState(BukkitAdapter.adapt(loc), (RegionAssociable) null, Flags.CROP_GROWTH))) {
+                .queryState(Locations.adapt(loc), (RegionAssociable) null, Flags.CROP_GROWTH))) {
                 event.setCancelled(true);
                 return;
             }

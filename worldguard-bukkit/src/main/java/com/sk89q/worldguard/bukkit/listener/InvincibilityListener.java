@@ -62,7 +62,7 @@ public class InvincibilityListener extends AbstractListener {
         if (!(victim instanceof Player player)) return;
         if (Entities.isNPC(player)) return;
 
-        LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+        LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
 
         if (isInvincible(localPlayer)) {
             player.setFireTicks(0);
@@ -95,7 +95,7 @@ public class InvincibilityListener extends AbstractListener {
         if (!(entity instanceof Player player)) return;
         if (Entities.isNPC(player)) return;
 
-        LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+        LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
 
         if (isInvincible(localPlayer)) {
             event.setCancelled(true);
@@ -107,7 +107,7 @@ public class InvincibilityListener extends AbstractListener {
         if (!(event.getEntity() instanceof Player player)) return;
         if (Entities.isNPC(player)) return;
 
-        LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+        LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
 
         if (event.getFoodLevel() < player.getFoodLevel() && isInvincible(localPlayer)) {
             event.setCancelled(true);

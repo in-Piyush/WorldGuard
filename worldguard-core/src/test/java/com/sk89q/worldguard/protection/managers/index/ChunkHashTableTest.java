@@ -278,4 +278,67 @@ public class ChunkHashTableTest {
         assertTrue(table.awaitCompletion(30, TimeUnit.SECONDS));
         assertTrue(applicable(table, 0, QUERY_Y, 0).contains("extra-9"));
     }
+
+    @Test
+    public void testChunkIsEnumeratedByTheFirstQuery() {
+        List<ProtectedRegion> regions = List.of(cuboid("a", 0, 0, 20, 20), rectangle("b", 10, 10, 40, 40));
+        ChunkHashTable table = new ChunkHashTable(createBackingIndex(), "test");
+        table.addAll(regions);
+        table.bias(BlockVector2.at(0, 0));
+        table.bias(BlockVector2.at(1, 1));
+
+        // The backing index fails the test if it's asked
+        for (int i = 0; i < 32; i++) {
+            assertMatchesContains(table, regions, i, i);
+        }
+
+        // Without waiting for a background thread, used chunks and new ones know about the change
+        ProtectedRegion added = cuboid("c", 5, 5, 60, 60);
+        table.add(added);
+        table.bias(BlockVector2.at(2, 2));
+        List<ProtectedRegion> changed = List.of(regions.get(0), regions.get(1), added);
+        for (int i = 0; i < 48; i++) {
+            assertMatchesContains(table, changed, i, i);
+        }
+    }
+
+    @Test
+    public void testManyRegionsAreEnumeratedInTheBackground() throws Exception {
+        List<ProtectedRegion> regions = new ArrayList<>();
+        for (int i = 0; i < 1500; i++) {
+            regions.add(cuboid("r" + i, i % 40 * 8, i / 40 * 8, i % 40 * 8 + 9, i / 40 * 8 + 9));
+        }
+        AtomicInteger indexQueries = new AtomicInteger();
+        ChunkHashTable table = new ChunkHashTable(new PriorityRTreeIndex() {
+            @Override
+            public void applyContaining(BlockVector3 position, Predicate<ProtectedRegion> consumer) {
+                indexQueries.incrementAndGet();
+                super.applyContaining(position, consumer);
+            }
+        }, "test");
+        table.addAll(regions);
+        List<BlockVector2> chunks = new ArrayList<>();
+        for (int i = 0; i < 64; i++) {
+            chunks.add(BlockVector2.at(i & 7, i >> 3));
+        }
+        table.biasAll(chunks);
+
+        for (int round = 0; round < 3; round++) {
+            for (int i = 0; i < 128; i += 3) {
+                for (int j = 0; j < 128; j += 5) {
+                    assertMatchesContains(table, regions, i, j);
+                }
+            }
+            assertTrue(table.awaitCompletion(30, TimeUnit.SECONDS));
+            if (round == 0) {
+                indexQueries.set(0);
+            } else if (round == 1) {
+                assertEquals(0, indexQueries.get(), "Queries after the chunks were enumerated");
+                regions.add(cuboid("late", 0, 0, 127, 127));
+                table.add(regions.get(regions.size() - 1));
+                assertTrue(table.awaitCompletion(30, TimeUnit.SECONDS));
+            }
+        }
+        assertEquals(0, indexQueries.get(), "Queries after used chunks were enumerated again");
+    }
 }

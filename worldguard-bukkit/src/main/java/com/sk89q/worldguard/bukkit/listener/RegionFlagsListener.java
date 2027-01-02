@@ -126,13 +126,13 @@ public class RegionFlagsListener extends AbstractListener {
         RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
 
         if (event.getCause() == DamageCause.FALL) {
-            LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+            LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
             if (!query.testState(Locations.adapt(entity.getLocation()), localPlayer, Flags.FALL_DAMAGE)) {
                 event.setCancelled(true);
                 return;
             }
         } else if (event.getCause() == DamageCause.FLY_INTO_WALL) {
-            LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+            LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
             if (!query.testState(Locations.adapt(entity.getLocation()), localPlayer, Flags.FALL_DAMAGE)) {
                 event.setCancelled(true);
                 return;
@@ -148,7 +148,7 @@ public class RegionFlagsListener extends AbstractListener {
      * @return a predicate
      */
     private Predicate<Location> testState(final RegionQuery query, final StateFlag flag) {
-        return location -> query.testState(BukkitAdapter.adapt(location), (RegionAssociable) null, flag);
+        return location -> query.testState(Locations.adapt(location), (RegionAssociable) null, flag);
     }
 
 

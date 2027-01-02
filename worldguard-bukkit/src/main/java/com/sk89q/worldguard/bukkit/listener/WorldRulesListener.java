@@ -25,6 +25,7 @@ import com.sk89q.worldguard.config.WorldConfiguration;
 import org.bukkit.entity.EntityType;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityEvent;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
 
 public class WorldRulesListener extends AbstractListener {
@@ -52,7 +53,9 @@ public class WorldRulesListener extends AbstractListener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onPotionEffect(EntityPotionEffectEvent event) {
         if (event.getCause() == EntityPotionEffectEvent.Cause.CONDUIT) {
-            WorldConfiguration config = getWorldConfig(event.getEntity().getWorld());
+            // The event itself declares getEntity() with another return type on newer versions
+            EntityEvent entityEvent = event;
+            WorldConfiguration config = getWorldConfig(entityEvent.getEntity().getWorld());
 
             if (config.disableConduitEffects) {
                 event.setCancelled(true);

@@ -52,10 +52,6 @@ public class GreetingFlag extends Handler {
         super(session);
     }
 
-    private Set<String> getMessages(LocalPlayer player, ApplicableRegionSet set, Flag<String> flag) {
-        return Sets.newLinkedHashSet(set.queryAllValues(player, flag));
-    }
-
     @Override
     public boolean onCrossBoundary(LocalPlayer player, Location from, Location to, ApplicableRegionSet toSet,
                                    Set<ProtectedRegion> entered, Set<ProtectedRegion> exited, MoveType moveType) {
@@ -66,7 +62,10 @@ public class GreetingFlag extends Handler {
 
     private Set<String> sendAndCollect(LocalPlayer player, ApplicableRegionSet toSet, Flag<String> flag,
                                        Set<String> stack, BiConsumer<LocalPlayer, String> msgFunc) {
-        Collection<String> messages = getMessages(player, toSet, flag);
+        Collection<String> messages = toSet.queryAllValues(player, flag);
+        if (messages.isEmpty()) {
+            return Collections.emptySet();
+        }
 
         for (String message : messages) {
             if (!stack.contains(message)) {
@@ -77,14 +76,12 @@ public class GreetingFlag extends Handler {
 
         stack = Sets.newHashSet(messages);
 
-        if (!stack.isEmpty()) {
-            // Due to flag priorities, we have to collect the lower
-            // priority flag values separately
-            for (ProtectedRegion region : toSet) {
-                String message = region.getFlag(flag);
-                if (message != null) {
-                    stack.add(message);
-                }
+        // Due to flag priorities, we have to collect the lower
+        // priority flag values separately
+        for (ProtectedRegion region : toSet) {
+            String message = region.getFlag(flag);
+            if (message != null) {
+                stack.add(message);
             }
         }
 

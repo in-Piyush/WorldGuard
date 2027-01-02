@@ -37,6 +37,7 @@ public class BukkitPlayer extends com.sk89q.worldedit.bukkit.BukkitPlayer implem
 
     protected final WorldGuardPlugin plugin;
     private final boolean silenced;
+    private final Player wrapped;
     private String name;
 
     public BukkitPlayer(WorldGuardPlugin plugin, Player player) {
@@ -47,15 +48,28 @@ public class BukkitPlayer extends com.sk89q.worldedit.bukkit.BukkitPlayer implem
         super(player);
         this.plugin = plugin;
         this.silenced = silenced;
+        this.wrapped = player;
     }
 
     @Override
     public String getName() {
-        if (this.name == null) {
+        String name = this.name;
+        if (name == null) {
             // getName() takes longer than before in newer versions of Minecraft
-            this.name = getPlayer().getName();
+            this.name = name = getPlayer().getName();
         }
         return name;
+    }
+
+    /**
+     * Look up the name again the next time it's needed.
+     */
+    void forgetName() {
+        this.name = null;
+    }
+
+    boolean isWrapperOf(Player player) {
+        return this.wrapped == player;
     }
 
     @Override

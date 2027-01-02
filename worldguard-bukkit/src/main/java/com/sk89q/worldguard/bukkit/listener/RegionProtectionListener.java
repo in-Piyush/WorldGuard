@@ -116,8 +116,8 @@ public class RegionProtectionListener extends AbstractListener {
             Long lastTime = WGMetadata.getIfPresent(player, DENY_MESSAGE_KEY, Long.class);
             if (lastTime == null || now - lastTime >= LAST_MESSAGE_DELAY) {
                 RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
-                LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
-                String message = query.queryValue(BukkitAdapter.adapt(location), localPlayer, Flags.DENY_MESSAGE);
+                LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
+                String message = query.queryValue(Locations.adapt(location), localPlayer, Flags.DENY_MESSAGE);
                 formatAndSendDenyMessage(what, localPlayer, message);
                 WGMetadata.put(player, DENY_MESSAGE_KEY, now);
             }
@@ -150,7 +150,7 @@ public class RegionProtectionListener extends AbstractListener {
                 return true;
             }
 
-            LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+            LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
             return !pvp && WorldGuard.getInstance().getPlatform().getSessionManager().hasBypass(localPlayer, localPlayer.getWorld());
         } else {
             return false;
@@ -467,7 +467,7 @@ public class RegionProtectionListener extends AbstractListener {
         if (!isRegionSupportEnabled(event.getWorld())) return; // Region support disabled
         // Whitelist check is below
 
-        com.sk89q.worldedit.util.Location target = BukkitAdapter.adapt(event.getTarget());
+        com.sk89q.worldedit.util.Location target = Locations.adapt(event.getTarget());
         RegionAssociable associable = createRegionAssociable(event.getCause());
 
         RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
@@ -497,7 +497,7 @@ public class RegionProtectionListener extends AbstractListener {
 
         /* PVP */
         } else if (pvp) {
-            LocalPlayer localAttacker = WorldGuardPlugin.inst().wrapPlayer(playerAttacker);
+            LocalPlayer localAttacker = WorldGuardPlugin.inst().getSharedPlayer(playerAttacker);
             Player defender = (Player) event.getEntity();
 
             // if defender is an NPC
@@ -551,8 +551,8 @@ public class RegionProtectionListener extends AbstractListener {
         }
         RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
         Location location = vehicle.getLocation();
-        LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
-        if (!query.testBuild(BukkitAdapter.adapt(location), localPlayer, Flags.RIDE, Flags.INTERACT)) {
+        LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
+        if (!query.testBuild(Locations.adapt(location), localPlayer, Flags.RIDE, Flags.INTERACT)) {
             event.setCancelled(true);
             DelegateEvent dummy = new UseEntityEvent(event, cause, vehicle);
             tellErrorMessage(dummy, cause, vehicle.getLocation(), "ride that");
@@ -566,11 +566,11 @@ public class RegionProtectionListener extends AbstractListener {
         Entity exited = event.getExited();
 
         if (vehicle instanceof Tameable && exited instanceof Player player && !Entities.isNPC(player)) {
-            LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+            LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
             if (!isWhitelisted(Cause.create(player), vehicle.getWorld(), false)) {
                 RegionQuery query = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
                 Location location = vehicle.getLocation();
-                if (!query.testBuild(BukkitAdapter.adapt(location), localPlayer, Flags.RIDE, Flags.INTERACT)) {
+                if (!query.testBuild(Locations.adapt(location), localPlayer, Flags.RIDE, Flags.INTERACT)) {
                     long now = System.currentTimeMillis();
                     Long lastTime = WGMetadata.getIfPresent(player, DISEMBARK_MESSAGE_KEY, Long.class);
                     if (lastTime == null || now - lastTime >= LAST_MESSAGE_DELAY) {

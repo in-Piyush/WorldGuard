@@ -30,14 +30,15 @@ import com.sk89q.worldguard.config.WorldConfiguration;
 import com.sk89q.worldguard.session.MoveType;
 import com.sk89q.worldguard.util.Locations;
 import org.bukkit.World;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Vehicle;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.vehicle.VehicleMoveEvent;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 public class WorldGuardVehicleListener extends AbstractListener {
 
@@ -47,43 +48,49 @@ public class WorldGuardVehicleListener extends AbstractListener {
 
     @EventHandler
     public void onVehicleMove(VehicleMoveEvent event) {
+        org.bukkit.Location from = event.getFrom();
+        org.bukkit.Location to = event.getTo();
+        // Did we move a block?
+        if (from.getBlockX() == to.getBlockX()
+                && from.getBlockY() == to.getBlockY()
+                && from.getBlockZ() == to.getBlockZ()) {
+            return;
+        }
         Vehicle vehicle = event.getVehicle();
-        if (vehicle.getPassengers().isEmpty()) return;
-        List<Player> playerPassengers = vehicle.getPassengers().stream()
-                .filter(ent -> ent instanceof Player).map(ent -> (Player) ent).collect(Collectors.toList());
+        List<Player> playerPassengers = new ArrayList<>();
+        for (Entity passenger : vehicle.getPassengers()) {
+            if (passenger instanceof Player player) {
+                playerPassengers.add(player);
+            }
+        }
         if (playerPassengers.isEmpty()) {
             return;
         }
         World world = vehicle.getWorld();
         WorldConfiguration wcfg = getWorldConfig(world);
-        org.bukkit.Location from = event.getFrom();
-        org.bukkit.Location to = event.getTo();
         if (wcfg.useRegions) {
-            // Did we move a block?
-            if (Locations.isDifferentBlock(BukkitAdapter.adapt(from), BukkitAdapter.adapt(to))) {
-                for (Player player : playerPassengers) {
-                    if (Entities.isNPC(player)) continue;
-                    LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
-                    Location lastValid;
-                    if ((lastValid = WorldGuard.getInstance().getPlatform().getSessionManager().get(localPlayer)
-                            .testMoveTo(localPlayer, BukkitAdapter.adapt(to), MoveType.RIDE)) != null) {
-                        vehicle.setVelocity(new Vector(0, 0, 0));
-                        if (getPlugin().isFolia()) {
-                            PaperInterop.teleportAsync(vehicle, from);
-                        } else {
-                            vehicle.teleport(from);
-                        }
-                        if (Locations.isDifferentBlock(lastValid, BukkitAdapter.adapt(from))) {
-                            Vector dir = player.getLocation().getDirection();
-                            org.bukkit.Location playerTeleportLocation = BukkitAdapter.adapt(lastValid).setDirection(dir);
-                            if (getPlugin().isFolia()) {
-                                PaperInterop.teleportAsync(player, playerTeleportLocation);
-                            } else {
-                                player.teleport(playerTeleportLocation);
-                            }
-                        }
-                        return;
+            for (Player player : playerPassengers) {
+                if (Entities.isNPC(player)) continue;
+                LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
+                Location lastValid;
+                if ((lastValid = WorldGuard.getInstance().getPlatform().getSessionManager().get(localPlayer)
+                        .testMoveTo(localPlayer, com.sk89q.worldguard.bukkit.util.Locations.adapt(to), MoveType.RIDE)) != null) {
+                    vehicle.setVelocity(new Vector(0, 0, 0));
+                    if (getPlugin().isFolia()) {
+                        PaperInterop.teleportAsync(vehicle, from);
+                    } else {
+                        vehicle.teleport(from);
                     }
+                    if (Locations.isDifferentBlock(lastValid, BukkitAdapter.adapt(from))) {
+                        Vector dir = player.getLocation().getDirection();
+                        org.bukkit.Location playerTeleportLocation = BukkitAdapter.adapt(lastValid).setDirection(dir);
+                        if (getPlugin().isFolia()) {
+                            PaperInterop.teleportAsync(player, playerTeleportLocation);
+                        } else {
+                            player.teleport(playerTeleportLocation);
+                        }
+                    }
+                    return;
                 }
             }
         }

@@ -197,8 +197,20 @@ public class EventAbstractionListener extends AbstractListener {
         PluginManager pm = getPlugin().getServer().getPluginManager();
         if (PaperLib.isPaper()) {
             pm.registerEvents(new EventAbstractionListener.PaperListener(), getPlugin());
+            if (hasEntityBreakEvent()) {
+                pm.registerEvents(new EventAbstractionListener.EntityBreakListener(), getPlugin());
+            }
         } else {
             pm.registerEvents(new EventAbstractionListener.SpigotListener(), getPlugin());
+        }
+    }
+
+    private static boolean hasEntityBreakEvent() {
+        try {
+            Class.forName("io.papermc.paper.event.entity.EntityBreakEvent");
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
         }
     }
 
@@ -1288,7 +1300,7 @@ public class EventAbstractionListener extends AbstractListener {
 
         // Handle created cushions
         if (item != null && Materials.isCushion(item.getType())) {
-            Events.fireToCancel(event, new SpawnEntityEvent(event, cause, placed.getLocation().add(0.5, 0, 0.5), EntityType.CUSHION));
+            Events.fireToCancel(event, new SpawnEntityEvent(event, cause, placed.getLocation().add(0.5, 0, 0.5), Materials.getCushionEntity()));
             return;
         }
 
@@ -1406,7 +1418,13 @@ public class EventAbstractionListener extends AbstractListener {
         public void onEntityKnockbackByEntity(EntityPushedByEntityAttackEvent event) {
             handleKnockback(event, event.getPushedBy());
         }
+    }
 
+    /**
+     * Separate from the other listeners, because a listener is ignored completely
+     * if one of its events doesn't exist. This one is missing on 26.2.
+     */
+    private static class EntityBreakListener implements Listener {
         @EventHandler(ignoreCancelled = true)
         public void onEntityBreak(EntityBreakEvent event) {
             if (event.getEntity() instanceof Hanging) {

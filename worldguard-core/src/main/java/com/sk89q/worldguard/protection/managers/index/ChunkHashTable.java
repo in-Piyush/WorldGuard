@@ -19,7 +19,6 @@
 
 package com.sk89q.worldguard.protection.managers.index;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.collect.ImmutableList;
@@ -37,7 +36,6 @@ import com.sk89q.worldguard.protection.util.RegionCollectionConsumer;
 import com.sk89q.worldguard.util.concurrent.EvenMoreExecutors;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -45,6 +43,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -61,6 +60,12 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
      * doesn't have to check every region again.
      */
     private static final int MAX_SHARED_REGIONS = 16;
+
+    /**
+     * With more regions than this, the regions of a chunk are found by a
+     * background thread, as there could be too many of them in the chunk.
+     */
+    private static final int MAX_DIRECT_REGIONS = 500;
 
     private final String name;
     private ListeningExecutorService executor = createExecutor();
@@ -92,44 +97,51 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
     }
 
     /**
-     * Get a state object at the given position.
+     * Get the regions in the chunk of a position.
      *
-     * @param position the position
-     * @param create true to create an entry if one does not exist
-     * @return a chunk state object, or {@code null} (only if {@code create} is false)
+     * <p>Chunks load much more often than anything happens in them, so their
+     * regions are enumerated when they are needed for the first time.</p>
+     *
+     * @param position the position of a block
+     * @return the regions, or {@code null} if the chunk is not loaded or its regions are not known yet
      */
     @Nullable
-    private ChunkState get(BlockVector2 position, boolean create) {
-        long key = toKey(position.x(), position.z());
-        ChunkState state = states.get(key);
-        if (state == null && create) {
-            synchronized (lock) {
-                state = states.get(key);
-                if (state == null) {
-                    state = new ChunkState(position);
-                    states.put(key, state);
-                    executor.submit(new EnumerateRegions(position));
+    private ChunkRegions getRegions(BlockVector3 position) {
+        ChunkState state = states.get(toKey(position.x() >> 4, position.z() >> 4));
+        if (state == null) {
+            return null;
+        }
+        ChunkRegions regions = state.getRegions();
+        if (regions == null) {
+            if (index.size() <= MAX_DIRECT_REGIONS) {
+                // Any change to the index replaces the state, so this can't be outdated for long
+                regions = enumerate(state.getPosition());
+                state.setRegions(regions);
+            } else if (state.request()) {
+                synchronized (lock) {
+                    executor.submit(new EnumerateRegions(List.of(state)));
                 }
             }
         }
-        return state;
+        return regions;
+    }
+
+    private ChunkRegions enumerate(BlockVector2 position) {
+        List<ProtectedRegion> regions = new ArrayList<>();
+        ProtectedRegion chunkRegion = new ProtectedCuboidRegion(
+                "_",
+                position.multiply(16).subtract(1, 1).toBlockVector3(Integer.MIN_VALUE),
+                position.add(1, 1).multiply(16).toBlockVector3(Integer.MAX_VALUE));
+        index.applyIntersecting(chunkRegion, new RegionCollectionConsumer(regions, false));
+        Collections.sort(regions);
+
+        return new ChunkRegions(regions, index.get(ProtectedRegion.GLOBAL_REGION));
     }
 
     private static long toKey(int x, int z) {
         // Long.hashCode() XORs both halves, so neighboring chunks would all collide if they weren't mixed.
         // Multiplying by an odd number keeps the keys unique.
         return ((long) x << 32 | z & 0xFFFFFFFFL) * 0x9E3779B97F4A7C15L;
-    }
-
-    /**
-     * Get a state at the given position or create a new entry if one does
-     * not exist.
-     *
-     * @param position the position
-     * @return a state
-     */
-    private ChunkState getOrCreate(BlockVector2 position) {
-        return get(position, true);
     }
 
     /**
@@ -143,16 +155,19 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
             previousExecutor.shutdownNow();
             executor = createExecutor();
 
-            List<BlockVector2> positions = new ArrayList<>();
+            List<ChunkState> used = new ArrayList<>();
             for (ChunkState state : states.values()) {
                 BlockVector2 position = state.getPosition();
-                positions.add(position);
-                newStates.put(toKey(position.x(), position.z()), new ChunkState(position));
+                ChunkState newState = new ChunkState(position);
+                if (state.isUsed() && newState.request()) {
+                    used.add(newState);
+                }
+                newStates.put(toKey(position.x(), position.z()), newState);
             }
             states = newStates;
 
-            if (!positions.isEmpty()) {
-                executor.submit(new EnumerateRegions(positions));
+            if (!used.isEmpty()) {
+                executor.submit(new EnumerateRegions(used));
             }
         }
     }
@@ -179,7 +194,12 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
     @Override
     public void bias(BlockVector2 chunkPosition) {
         checkNotNull(chunkPosition);
-        getOrCreate(chunkPosition);
+        long key = toKey(chunkPosition.x(), chunkPosition.z());
+        if (!states.containsKey(key)) {
+            synchronized (lock) {
+                states.putIfAbsent(key, new ChunkState(chunkPosition));
+            }
+        }
     }
 
     @Override
@@ -248,8 +268,7 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
         checkNotNull(position);
         checkNotNull(consumer);
 
-        ChunkState state = states.get(toKey(position.x() >> 4, position.z() >> 4));
-        ChunkRegions regions = state != null ? state.getRegions() : null;
+        ChunkRegions regions = getRegions(position);
 
         if (regions != null) {
             for (ProtectedRegion region : regions.regions) {
@@ -265,8 +284,7 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
     @Nullable
     @Override
     public ApplicableRegionSet getSharedResult(BlockVector3 position) {
-        ChunkState state = states.get(toKey(position.x() >> 4, position.z() >> 4));
-        ChunkRegions regions = state != null ? state.getRegions() : null;
+        ChunkRegions regions = getRegions(position);
         return regions != null ? regions.getSharedResult(position) : null;
     }
 
@@ -309,37 +327,21 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
      * A task to enumerate the regions for a list of provided chunks.
      */
     private class EnumerateRegions implements Runnable {
-        private final List<BlockVector2> positions;
+        private final List<ChunkState> states;
 
-        private EnumerateRegions(BlockVector2 position) {
-            this(Arrays.asList(checkNotNull(position)));
-        }
-
-        private EnumerateRegions(List<BlockVector2> positions) {
-            checkNotNull(positions);
-            checkArgument(!positions.isEmpty(), "List of positions can't be empty");
-            this.positions = positions;
+        private EnumerateRegions(List<ChunkState> states) {
+            this.states = states;
         }
 
         @Override
         public void run() {
-            for (BlockVector2 position : positions) {
-                ChunkState state = get(position, false);
+            for (ChunkState state : states) {
+                if (state.getRegions() == null) {
+                    state.setRegions(enumerate(state.getPosition()));
+                }
 
-                if (state != null) {
-                    List<ProtectedRegion> regions = new ArrayList<>();
-                    ProtectedRegion chunkRegion = new ProtectedCuboidRegion(
-                            "_",
-                            position.multiply(16).subtract(1, 1).toBlockVector3(Integer.MIN_VALUE),
-                            position.add(1, 1).multiply(16).toBlockVector3(Integer.MAX_VALUE));
-                    index.applyIntersecting(chunkRegion, new RegionCollectionConsumer(regions, false));
-                    Collections.sort(regions);
-
-                    state.setRegions(new ChunkRegions(regions, index.get(ProtectedRegion.GLOBAL_REGION)));
-
-                    if (Thread.currentThread().isInterrupted()) {
-                        return;
-                    }
+                if (Thread.currentThread().isInterrupted()) {
+                    return;
                 }
             }
         }
@@ -352,6 +354,7 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
         private final BlockVector2 position;
         @Nullable
         private volatile ChunkRegions regions;
+        private final AtomicBoolean requested = new AtomicBoolean();
 
         private ChunkState(BlockVector2 position) {
             this.position = position;
@@ -359,6 +362,22 @@ public class ChunkHashTable implements ConcurrentRegionIndex {
 
         public BlockVector2 getPosition() {
             return position;
+        }
+
+        /**
+         * Claim the enumeration of the regions by a background thread.
+         *
+         * @return false if it was already claimed
+         */
+        private boolean request() {
+            return !requested.get() && requested.compareAndSet(false, true);
+        }
+
+        /**
+         * Whether anything has asked for the regions.
+         */
+        private boolean isUsed() {
+            return regions != null || requested.get();
         }
 
         @Nullable

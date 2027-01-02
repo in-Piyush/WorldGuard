@@ -64,7 +64,7 @@ public class PlayerModesListener extends AbstractListener {
     @EventHandler
     public void onProcessPlayer(ProcessPlayerEvent event) {
         Player player = event.getPlayer();
-        LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+        LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
         Session session = WorldGuard.getInstance().getPlatform().getSessionManager().get(localPlayer);
 
         if (hasGodModeGroup(player) || hasGodModePermission(player)) {

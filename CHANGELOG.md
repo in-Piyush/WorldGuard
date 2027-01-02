@@ -1,8 +1,8 @@
 # Changelog
 
-## ShyamGuard (unreleased)
+## ShyamGuard 1
 
-* Forked from WorldGuard and renamed to ShyamGuard. Data in `plugins/WorldGuard` is copied on the first start.
+* Forked from WorldGuard 7.0.23-SNAPSHOT and renamed to ShyamGuard. Data in `plugins/WorldGuard` is copied on the first start.
 * Folia: regions are enforced for teleports, ender pearls and respawns, which fire no events there.
 * Folia: commands, weather, halt activity mode, debug tools and reports run on the threads that own what they touch.
 * Region lookups no longer block each other when they come from several threads.
@@ -10,6 +10,11 @@
 * Fixed inventory clicks copying the whole container when there is no blacklist.
 * Blacklist logs are written to files and databases on a separate thread instead of the server thread.
 * Fixed protection failing with errors on 26.3 servers, because of blocks that only exist in 26.4.
+* Support 26.2 servers again.
+* Players, their sessions and their bypass permissions are looked up less often while handling events.
+* Moving within the same regions, vehicles and loading chunks take less time on the server thread.
+* Usage statistics are sent to the bStats page of ShyamGuard.
+* Files of add-ons in `plugins/WorldGuard`, such as `config-wgefp.yml`, are copied before the add-ons load.
 
 ## 7.0.22
 

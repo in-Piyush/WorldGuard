@@ -130,7 +130,7 @@ public class FoliaTeleportListener extends AbstractListener {
             return null;
         }
 
-        LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         Session session = WorldGuard.getInstance().getPlatform().getSessionManager().getIfPresent(localPlayer);
         com.sk89q.worldedit.util.Location lastValid = session == null ? null : session.getLastValidLocation();
         if (lastValid == null) {
@@ -181,7 +181,7 @@ public class FoliaTeleportListener extends AbstractListener {
             return;
         }
 
-        LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         if (WorldGuard.getInstance().getPlatform().getSessionManager().hasBypass(localPlayer, localPlayer.getWorld())) {
             return;
         }
@@ -210,7 +210,7 @@ public class FoliaTeleportListener extends AbstractListener {
         Player player = event.getEntity();
         if (Entities.isNPC(player)) return;
 
-        LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         com.sk89q.worldedit.util.Location spawn = !getWorldConfig(player.getWorld()).useRegions ? null
                 : WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery()
                         .queryValue(localPlayer.getLocation(), localPlayer, Flags.SPAWN_LOC);
@@ -228,7 +228,7 @@ public class FoliaTeleportListener extends AbstractListener {
 
     private void finishRespawn(Player player) {
         if (getConfig().usePlayerMove) {
-            LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+            LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
             WorldGuard.getInstance().getPlatform().getSessionManager().get(localPlayer)
                     .testMoveTo(localPlayer, localPlayer.getLocation(), MoveType.RESPAWN, true);
         }
@@ -267,7 +267,7 @@ public class FoliaTeleportListener extends AbstractListener {
         // The player is not fully in the world until this event is over
         Schedulers.runLater(player, () -> PaperInterop.teleportAsync(player, location).thenAccept(success -> {
             if (success) {
-                WorldGuard.getInstance().getPlatform().getSessionManager().resetState(getPlugin().wrapPlayer(player));
+                WorldGuard.getInstance().getPlatform().getSessionManager().resetState(getPlugin().getSharedPlayer(player));
             }
         }), 1);
     }

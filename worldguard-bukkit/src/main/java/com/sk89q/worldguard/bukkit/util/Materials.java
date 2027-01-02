@@ -22,6 +22,7 @@ package com.sk89q.worldguard.bukkit.util;
 import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
 import com.sk89q.worldguard.protection.flags.Flags;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -35,7 +36,6 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
@@ -55,9 +55,43 @@ public final class Materials {
     private static final Map<Material, Integer> MATERIAL_FLAGS = new EnumMap<>(Material.class);
     private static final Set<PotionEffectType> DAMAGE_EFFECTS = new HashSet<>();
 
-    private static void putMaterialTag(Tag<Material> tag, Integer value) {
+    // Not in every supported version, so these are null on older ones
+    @Nullable
+    private static final Tag<Material> CUSHIONS = getItemTag("cushions");
+    @Nullable
+    private static final Material STRAW_BED = Material.getMaterial("STRAW_BED");
+
+    private static void putMaterialTag(@Nullable Tag<Material> tag, Integer value) {
         if (tag == null) return;
         tag.getValues().forEach(mat -> MATERIAL_FLAGS.put(mat, value));
+    }
+
+    @Nullable
+    private static Tag<Material> getItemTag(String name) {
+        return Bukkit.getTag(Tag.REGISTRY_ITEMS, NamespacedKey.minecraft(name), Material.class);
+    }
+
+    /**
+     * Put materials by name, skipping those that the server version doesn't have.
+     */
+    private static void putIfPresent(int value, String... names) {
+        for (String name : names) {
+            Material material = Material.getMaterial(name);
+            if (material != null) {
+                MATERIAL_FLAGS.put(material, value);
+            }
+        }
+    }
+
+    /**
+     * Map an entity to its item, if the server version has them.
+     */
+    private static void putEntityItem(String entity, String item) {
+        EntityType type = Registry.ENTITY_TYPE.get(NamespacedKey.minecraft(entity));
+        Material material = Material.getMaterial(item);
+        if (type != null && material != null) {
+            ENTITY_ITEMS.put(type, material);
+        }
     }
 
     static {
@@ -82,14 +116,10 @@ public final class Materials {
         ENTITY_ITEMS.put(EntityType.EGG, Material.EGG);
         ENTITY_ITEMS.put(EntityType.ARMOR_STAND, Material.ARMOR_STAND);
         ENTITY_ITEMS.put(EntityType.END_CRYSTAL, Material.END_CRYSTAL);
-        ENTITY_ITEMS.put(EntityType.CUSHION, Material.WHITE_CUSHION);
-
-        // 26.4, missing on 26.3
-        Material iceBall = Material.getMaterial("ICE_BALL");
-        EntityType iceBallEntity = Registry.ENTITY_TYPE.get(NamespacedKey.minecraft("ice_ball"));
-        if (iceBall != null && iceBallEntity != null) {
-            ENTITY_ITEMS.put(iceBallEntity, iceBall);
-        }
+        // Missing on 26.2
+        putEntityItem("cushion", "WHITE_CUSHION");
+        // Missing on 26.3
+        putEntityItem("ice_ball", "ICE_BALL");
 
         // All boat items should have an entity equivalent, so we can use the tag to map them out.
         Tag.ITEMS_BOATS.getValues().forEach(mat -> {
@@ -498,7 +528,7 @@ public final class Materials {
         MATERIAL_FLAGS.put(Material.SUGAR, 0);
         MATERIAL_FLAGS.put(Material.COOKIE, 0);
         MATERIAL_FLAGS.put(Material.MAP, 0);
-        putMaterialTag(Tag.ITEMS_CLONABLE_MAPS, 0);
+        putMaterialTag(getItemTag("clonable_maps"), 0);
         MATERIAL_FLAGS.put(Material.SHEARS, 0);
         MATERIAL_FLAGS.put(Material.MELON_SLICE, 0);
         MATERIAL_FLAGS.put(Material.PUMPKIN_SEEDS, 0);
@@ -612,7 +642,7 @@ public final class Materials {
         MATERIAL_FLAGS.put(Material.TRIDENT, 0);
         MATERIAL_FLAGS.put(Material.TROPICAL_FISH, 0);
         MATERIAL_FLAGS.put(Material.TROPICAL_FISH_BUCKET, 0);
-        MATERIAL_FLAGS.put(Material.SULFUR_CUBE_BUCKET, 0);
+        putIfPresent(0, "SULFUR_CUBE_BUCKET");
 
         MATERIAL_FLAGS.put(Material.CREEPER_BANNER_PATTERN, 0);
         MATERIAL_FLAGS.put(Material.FLOWER_BANNER_PATTERN, 0);
@@ -960,14 +990,14 @@ public final class Materials {
         MATERIAL_FLAGS.put(Material.CHISELED_SULFUR, 0);
         putMaterialTag(Tag.SPELEOTHEMS, 0);
 
+        // Newer than 26.2, which is the oldest supported version, so these are looked up by name
         // 26.3
-        MATERIAL_FLAGS.put(Material.RED_SHRUB, 0);
-        MATERIAL_FLAGS.put(Material.STRAW_BED, MODIFIED_ON_RIGHT);
-        MATERIAL_FLAGS.put(Material.SHELF_MUSHROOM, 0);
-        putMaterialTag(Tag.ITEMS_CUSHIONS, 0);
+        putIfPresent(0, "RED_SHRUB", "SHELF_MUSHROOM");
+        putIfPresent(MODIFIED_ON_RIGHT, "STRAW_BED");
+        putMaterialTag(CUSHIONS, 0);
 
-        // 26.4 (looked up by name, because 26.3 is supported too)
-        Stream.of(
+        // 26.4
+        putIfPresent(0,
                 "BRITTLE_ICE",
                 "ICE_CRYSTAL",
                 "ICE_BALL",
@@ -977,8 +1007,7 @@ public final class Materials {
                 "PACKED_ICE_BRICKS",
                 "POLISHED_CALCITE",
                 "POLISHED_CALCITE_BRICKS",
-                "SNOW_BRICKS"
-        ).map(Material::getMaterial).filter(Objects::nonNull).forEach(mat -> MATERIAL_FLAGS.put(mat, 0));
+                "SNOW_BRICKS");
 
         Stream.concat(Stream.concat(
                 Tag.CORAL_BLOCKS.getValues().stream(),
@@ -1216,7 +1245,17 @@ public final class Materials {
      * @return true if a Cushion item
      */
     public static boolean isCushion(Material material) {
-        return Tag.ITEMS_CUSHIONS.isTagged(material);
+        return CUSHIONS != null && CUSHIONS.isTagged(material);
+    }
+
+    /**
+     * Get the entity type of cushions.
+     *
+     * @return the entity type, or null if the server version has no cushions
+     */
+    @Nullable
+    public static EntityType getCushionEntity() {
+        return Registry.ENTITY_TYPE.get(NamespacedKey.minecraft("cushion"));
     }
 
     /**
@@ -1356,7 +1395,7 @@ public final class Materials {
     }
 
     public static boolean isBed(Material material) {
-        return Tag.BEDS.isTagged(material) || material == Material.STRAW_BED;
+        return Tag.BEDS.isTagged(material) || material != null && material == STRAW_BED;
     }
 
     public static boolean isAnvil(Material material) {

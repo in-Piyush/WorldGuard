@@ -46,11 +46,14 @@ public class FeedFlag extends Handler {
         long now = System.currentTimeMillis();
 
         Integer feedAmount = set.queryValue(player, Flags.FEED_AMOUNT);
+        if (feedAmount == null || feedAmount == 0) {
+            return;
+        }
         Integer feedDelay = set.queryValue(player, Flags.FEED_DELAY);
         Integer minHunger = set.queryValue(player, Flags.MIN_FOOD);
         Integer maxHunger = set.queryValue(player, Flags.MAX_FOOD);
 
-        if (feedAmount == null || feedDelay == null || feedAmount == 0 || feedDelay < 0) {
+        if (feedDelay == null || feedDelay < 0) {
             return;
         }
         if (feedAmount < 0

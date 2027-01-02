@@ -169,7 +169,7 @@ public class WorldGuardEntityListener extends AbstractListener {
                 return;
             }
         } else if (defender instanceof Player player && !Entities.isNPC(defender)) {
-            LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+            LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
 
             if (wcfg.disableLavaDamage && type == DamageCause.LAVA) {
                 event.setCancelled(true);
@@ -257,7 +257,7 @@ public class WorldGuardEntityListener extends AbstractListener {
         }
 
         if (defender instanceof Player player && !Entities.isNPC(defender)) {
-            LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+            LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
 
             if (wcfg.disableLightningDamage && event.getCause() == DamageCause.LIGHTNING) {
                 event.setCancelled(true);
@@ -318,7 +318,7 @@ public class WorldGuardEntityListener extends AbstractListener {
 
         WorldConfiguration wcfg = getWorldConfig(defender.getWorld());
         if (defender instanceof Player player && !Entities.isNPC(defender)) {
-            LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+            LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
 
 
             // Check Mob
@@ -395,7 +395,7 @@ public class WorldGuardEntityListener extends AbstractListener {
                 return;
             }
         } else if (defender instanceof Player player && !Entities.isNPC(defender)) {
-            LocalPlayer localPlayer = WorldGuardPlugin.inst().wrapPlayer(player);
+            LocalPlayer localPlayer = WorldGuardPlugin.inst().getSharedPlayer(player);
 
             if (type == DamageCause.WITHER) {
                 // wither boss DoT tick
@@ -407,7 +407,7 @@ public class WorldGuardEntityListener extends AbstractListener {
                 if (wcfg.useRegions) {
                     ApplicableRegionSet set = WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().getApplicableRegions(localPlayer.getLocation());
 
-                    if (!set.testState(getPlugin().wrapPlayer(player), Flags.MOB_DAMAGE)) {
+                    if (!set.testState(getPlugin().getSharedPlayer(player), Flags.MOB_DAMAGE)) {
                         event.setCancelled(true);
                         return;
                     }
@@ -679,7 +679,7 @@ public class WorldGuardEntityListener extends AbstractListener {
 
         if (wcfg.useRegions && cfg.useRegionsCreatureSpawnEvent) {
             ApplicableRegionSet set =
-                    WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().getApplicableRegions(BukkitAdapter.adapt(location));
+                    WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().getApplicableRegions(Locations.adapt(location));
 
             if (!set.testState(null, Flags.MOB_SPAWNING)) {
                 event.setCancelled(true);
@@ -715,7 +715,7 @@ public class WorldGuardEntityListener extends AbstractListener {
                 if (wcfg.fakePlayerBuildOverride && InteropUtils.isFakePlayer(player)) {
                     return;
                 }
-                localPlayer = getPlugin().wrapPlayer(player);
+                localPlayer = getPlugin().getSharedPlayer(player);
                 if (WorldGuard.getInstance().getPlatform().getSessionManager().hasBypass(localPlayer, world)) {
                     return;
                 }
@@ -805,7 +805,7 @@ public class WorldGuardEntityListener extends AbstractListener {
         if (wcfg.useRegions && ent instanceof Player player && !Entities.isNPC(ent)
                 && !WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().testState(
                         Locations.adapt(ent.getLocation()),
-                        WorldGuardPlugin.inst().wrapPlayer(player),
+                        WorldGuardPlugin.inst().getSharedPlayer(player),
                         Flags.HEALTH_REGEN)) {
             event.setCancelled(true);
         }
@@ -819,7 +819,7 @@ public class WorldGuardEntityListener extends AbstractListener {
         if (Entities.isNPC(bukkitPlayer)) return;
         if (event.getFoodLevel() > ent.getFoodLevel()) return;
 
-        LocalPlayer player = WorldGuardPlugin.inst().wrapPlayer(bukkitPlayer);
+        LocalPlayer player = WorldGuardPlugin.inst().getSharedPlayer(bukkitPlayer);
         WorldConfiguration wcfg = getWorldConfig(ent.getWorld());
 
         if (wcfg.useRegions
@@ -863,7 +863,7 @@ public class WorldGuardEntityListener extends AbstractListener {
             }
             if (wcfg.useRegions) {
                 Location location = event.getBlock().getLocation();
-                if (!StateFlag.test(WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().queryState(BukkitAdapter.adapt(location), (RegionAssociable) null, Flags.WITHER_DAMAGE))) {
+                if (!StateFlag.test(WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery().queryState(Locations.adapt(location), (RegionAssociable) null, Flags.WITHER_DAMAGE))) {
                     event.setCancelled(true);
                     return;
                 }

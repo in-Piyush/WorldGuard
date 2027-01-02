@@ -94,7 +94,7 @@ public class BlacklistListener extends AbstractListener {
             return;
         }
 
-        final LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        final LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         event.filter(target -> {
             if (!wcfg.getBlacklist().check(
                     new BlockBreakBlacklistEvent(localPlayer, BukkitAdapter.asBlockVector(target),
@@ -124,7 +124,7 @@ public class BlacklistListener extends AbstractListener {
             return;
         }
 
-        final LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        final LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         event.filter(target -> wcfg.getBlacklist().check(new BlockPlaceBlacklistEvent(
                 localPlayer, BukkitAdapter.asBlockVector(target), createTarget(target.getBlock())), false, false));
     }
@@ -143,7 +143,7 @@ public class BlacklistListener extends AbstractListener {
             return;
         }
 
-        final LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        final LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         event.filter(target -> wcfg.getBlacklist().check(new BlockInteractBlacklistEvent(
                 localPlayer, BukkitAdapter.asBlockVector(target), createTarget(target.getBlock())), false, false));
     }
@@ -162,7 +162,7 @@ public class BlacklistListener extends AbstractListener {
             return;
         }
 
-        final LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        final LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         Material material = Materials.getRelatedMaterial(event.getEffectiveType());
         if (material != null) {
             if (!wcfg.getBlacklist().check(new ItemUseBlacklistEvent(
@@ -186,7 +186,7 @@ public class BlacklistListener extends AbstractListener {
             return;
         }
 
-        final LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        final LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         Entity target = event.getEntity();
         if (target instanceof Item) {
             Item item = (Item) target;
@@ -222,7 +222,7 @@ public class BlacklistListener extends AbstractListener {
             return;
         }
 
-        final LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        final LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         ItemStack target = event.getItemStack();
         if (!wcfg.getBlacklist().check(new ItemUseBlacklistEvent(
                 localPlayer, BukkitAdapter.asBlockVector(player.getLocation()), createTarget(target)), false, false)) {
@@ -244,7 +244,7 @@ public class BlacklistListener extends AbstractListener {
             Item ci = event.getItemDrop();
 
             if (!wcfg.getBlacklist().check(
-                    new ItemDropBlacklistEvent(getPlugin().wrapPlayer(event.getPlayer()),
+                    new ItemDropBlacklistEvent(getPlugin().getSharedPlayer(event.getPlayer()),
                             BukkitAdapter.asBlockVector(ci.getLocation()), createTarget(ci.getItemStack())), false, false)) {
                 event.setCancelled(true);
             }
@@ -277,7 +277,7 @@ public class BlacklistListener extends AbstractListener {
 
         InventoryHolder holder = PaperInterop.getHolder(inventory, false);
         if (holder != null) {
-            LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+            LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
 
             if (wcfg.getBlacklist() != null && !wcfg.getBlacklist().check(
                     new ItemAcquireBlacklistEvent(localPlayer, BukkitAdapter.asBlockVector(entity.getLocation()), createTarget(item)), false, false)) {
@@ -309,7 +309,7 @@ public class BlacklistListener extends AbstractListener {
             Player player = (Player) entity;
             ConfigurationManager cfg = WorldGuard.getInstance().getPlatform().getGlobalStateManager();
             WorldConfiguration wcfg = cfg.get(BukkitAdapter.adapt(entity.getWorld()));
-            LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+            LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
             if (wcfg.getBlacklist() != null && !wcfg.getBlacklist().check(new ItemEquipBlacklistEvent(localPlayer,
                     BukkitAdapter.asBlockVector(player.getLocation()), createTarget(event.getOldCursor())), false, false)) {
                 event.setCancelled(true);
@@ -354,7 +354,7 @@ public class BlacklistListener extends AbstractListener {
         if (item.getType() != Material.AIR && entity instanceof Player) {
             Player player = (Player) entity;
             WorldConfiguration wcfg = getWorldConfig(player.getWorld());
-            LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+            LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
 
             if (wcfg.getBlacklist() != null && !wcfg.getBlacklist().check(
                     new ItemAcquireBlacklistEvent(localPlayer, BukkitAdapter.asBlockVector(entity.getLocation()), createTarget(item)), false, false)) {
@@ -371,9 +371,10 @@ public class BlacklistListener extends AbstractListener {
 
         if (item != null) {
             WorldConfiguration wcfg = getWorldConfig(player.getWorld());
-            LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+            if (wcfg.getBlacklist() == null) return;
+            LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
 
-            if (wcfg.getBlacklist() != null && !wcfg.getBlacklist().check(
+            if (!wcfg.getBlacklist().check(
                     new ItemAcquireBlacklistEvent(localPlayer, BukkitAdapter.asBlockVector(player.getLocation()), createTarget(item)), false, false)) {
                 inventory.setItem(event.getNewSlot(), null);
             }
@@ -387,7 +388,7 @@ public class BlacklistListener extends AbstractListener {
         ItemStack stack = event.getItem();
 
         WorldConfiguration wcfg = getWorldConfig(player.getWorld());
-        LocalPlayer localPlayer = getPlugin().wrapPlayer(player);
+        LocalPlayer localPlayer = getPlugin().getSharedPlayer(player);
         if (wcfg.getBlacklist() != null && !wcfg.getBlacklist().check(
                 new ItemEquipBlacklistEvent(localPlayer, BukkitAdapter.asBlockVector(player.getLocation()), createTarget(stack)), false, true)) {
             event.setCancelled(true);

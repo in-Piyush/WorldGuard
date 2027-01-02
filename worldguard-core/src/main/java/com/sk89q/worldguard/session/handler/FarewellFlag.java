@@ -30,6 +30,7 @@ import com.sk89q.worldguard.session.MoveType;
 import com.sk89q.worldguard.session.Session;
 import com.sk89q.worldguard.util.MessagingUtil;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -52,7 +53,8 @@ public class FarewellFlag extends Handler {
     }
 
     private Set<String> getMessages(LocalPlayer player, ApplicableRegionSet set, Flag<String> flag) {
-        return Sets.newLinkedHashSet(set.queryAllValues(player, flag));
+        Collection<String> messages = set.queryAllValues(player, flag);
+        return messages.isEmpty() ? Collections.emptySet() : Sets.newLinkedHashSet(messages);
     }
 
     @Override
